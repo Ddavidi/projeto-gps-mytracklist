@@ -40,6 +40,22 @@ npm run mobile:ios
 
 ---
 
+## 2.1. APK de teste gerado automaticamente (GitHub Actions)
+
+Não precisa de Android Studio para testar: a cada push o workflow **APK Android**
+(`.github/workflows/android-apk.yml`) gera o APK.
+
+- **`development`** → APK que usa a **API de dev**; **`master`** → APK que usa a **API de produção**.
+- Para baixar: GitHub → **Actions** → **APK Android** → execução mais recente → **Artifacts** (fica 30 dias).
+  Também dá para gerar na hora em **Run workflow**.
+- O número da versão sobe a cada execução e todos os APKs de teste usam a mesma chave de debug
+  (`client/android/app/debug.keystore`), então **a atualização instala por cima**, sem desinstalar.
+  Exceção: se o celular tiver um APK com número maior (ex.: um de dev mais novo que o de produção),
+  o Android recusa o mais antigo — aí é preciso desinstalar.
+- A chave de debug **não** serve para a Play Store: a publicação exige uma chave de release guardada fora do repositório.
+
+---
+
 ## 3. Configuração do Login com Google (Web e Mobile)
 
 Para habilitar o botão oficial **"Continuar com Google"** em produção e desenvolvimento:

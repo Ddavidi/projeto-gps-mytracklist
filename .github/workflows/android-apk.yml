@@ -1,0 +1,78 @@
+name: APK Android
+
+# Gera o APK de teste a cada push em development (aponta para a API de dev)
+# e em master (aponta para a API de produção). Também pode ser disparado à mão
+# em Actions → "APK Android" → Run workflow.
+# O APK fica para baixar na página da execução, em "Artifacts", por 30 dias.
+
+on:
+  push:
+    branches: [development, master]
+  workflow_dispatch:
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Gerar APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    env:
+      IS_PROD: ${{ github.ref_name == 'master' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Escolher ambiente (produção ou dev)
+        run: |
+          if [ "$IS_PROD" = "true" ]; then
+            echo "VITE_API_URL=https://mytracklist-api.onrender.com/api/v1" >> "$GITHUB_ENV"
+            echo "VITE_WEB_APP_URL=https://projeto-gps-mytracklist.vercel.app" >> "$GITHUB_ENV"
+            echo "APK_ENV=prod" >> "$GITHUB_ENV"
+          else
+            echo "VITE_API_URL=https://mytracklist-api-dev.onrender.com/api/v1" >> "$GITHUB_ENV"
+            echo "VITE_WEB_APP_URL=https://projeto-gps-mytracklis-git-3c1846-david-nunes-ribeiros-projects.vercel.app" >> "$GITHUB_ENV"
+            echo "APK_ENV=dev" >> "$GITHUB_ENV"
+          fi
+          echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - run: npm ci
+
+      - name: Build do site
+        run: npm run build
+
+      - name: Copiar o site para o projeto Android
+        run: npx cap sync android
+
+      - name: Gerar APK
+        working-directory: client/android
+        # versionCode cresce a cada execução, para o Android aceitar a atualização por cima.
+        run: ./gradlew assembleDebug -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }}-${{ env.APK_ENV }}
+
+      - name: Renomear APK
+        run: mv android/app/build/outputs/apk/debug/app-debug.apk "MyTrackList-${APK_ENV}-1.0.${{ github.run_number }}-${SHORT_SHA}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyTrackList-${{ env.APK_ENV }}-1.0.${{ github.run_number }}-${{ env.SHORT_SHA }}
+          path: client/MyTrackList-*.apk
+          retention-days: 30
+          if-no-files-found: error
