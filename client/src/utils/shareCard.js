@@ -15,13 +15,13 @@ import { getRatingMeta } from './ratingColor';
 export const SHARE_TEMPLATES = ['poster', 'cover'];
 export const SHARE_FORMATS = { story: { w: 1080, h: 1920 }, square: { w: 1080, h: 1080 } };
 
-const INK = '#0B0E11';
-const TEXT = '#F2F5F3';
-const TEXT_MUTED = 'rgba(242,245,243,0.72)';
-const GREEN = '#1ED760';
-const FONT_DISPLAY = '"Bricolage Grotesque", "Segoe UI", system-ui, sans-serif';
-const FONT_BODY = '"Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
-const FONT_MONO = '"JetBrains Mono", ui-monospace, monospace';
+export const INK = '#0B0E11';
+export const TEXT = '#F2F5F3';
+export const TEXT_MUTED = 'rgba(242,245,243,0.72)';
+export const GREEN = '#1ED760';
+export const FONT_DISPLAY = '"Bricolage Grotesque", "Segoe UI", system-ui, sans-serif';
+export const FONT_BODY = '"Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+export const FONT_MONO = '"JetBrains Mono", ui-monospace, monospace';
 
 const artistNames = (d) => {
   const list = d?.artists || d?.album?.artists || [];
@@ -72,7 +72,7 @@ export function loadImage(url) {
   });
 }
 
-async function ensureFonts() {
+export async function ensureFonts() {
   if (typeof document === 'undefined' || !document.fonts?.load) return;
   try {
     await Promise.all([
@@ -90,7 +90,7 @@ async function ensureFonts() {
 // Primitivas de desenho
 // ---------------------------------------------------------------------------
 
-function roundRectPath(ctx, x, y, w, h, r) {
+export function roundRectPath(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -101,14 +101,14 @@ function roundRectPath(ctx, x, y, w, h, r) {
 }
 
 /** Desenha a imagem cobrindo a área (como object-fit: cover). */
-function drawCover(ctx, img, x, y, w, h) {
+export function drawCover(ctx, img, x, y, w, h) {
   const scale = Math.max(w / img.width, h / img.height);
   const sw = w / scale;
   const sh = h / scale;
   ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h);
 }
 
-function drawArtwork(ctx, img, x, y, size, round) {
+export function drawArtwork(ctx, img, x, y, size, round) {
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.5)';
   ctx.shadowBlur = 60;
@@ -128,7 +128,7 @@ function drawArtwork(ctx, img, x, y, size, round) {
 }
 
 /** Foto de quem compartilha; sem foto, um ícone de pessoa (nunca o @usuário). */
-function drawAvatar(ctx, img, cx, cy, r) {
+export function drawAvatar(ctx, img, cx, cy, r) {
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, r + r * 0.09, 0, Math.PI * 2);
@@ -171,7 +171,7 @@ function starPath(ctx, cx, cy, outer) {
 }
 
 /** 5 estrelas (meia estrela = 1 ponto), centradas em (cx, cy). */
-function drawStars(ctx, rating, cx, cy, size, color, emptyColor = 'rgba(242,245,243,0.3)') {
+export function drawStars(ctx, rating, cx, cy, size, color, emptyColor = 'rgba(242,245,243,0.3)') {
   const gap = size * 0.22;
   const total = 5 * size + 4 * gap;
   let x = cx - total / 2;
@@ -200,7 +200,7 @@ function drawStars(ctx, rating, cx, cy, size, color, emptyColor = 'rgba(242,245,
 }
 
 /** Logo (anéis concêntricos do app) + "MyTrackList". align: 'left' | 'center'. */
-function drawBrand(ctx, x, y, h, align = 'left') {
+export function drawBrand(ctx, x, y, h, align = 'left') {
   ctx.save();
   ctx.font = `800 ${h * 0.78}px ${FONT_DISPLAY}`;
   const textW = ctx.measureText('MyTrackList').width;
@@ -227,7 +227,7 @@ function drawBrand(ctx, x, y, h, align = 'left') {
   ctx.restore();
 }
 
-function wrapLines(ctx, text, maxWidth, maxLines) {
+export function wrapLines(ctx, text, maxWidth, maxLines) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
   const lines = [];
   let current = '';
@@ -288,7 +288,7 @@ function drawSubtitle(ctx, lines, x, y, size, maxWidth, align) {
   return size * 1.4;
 }
 
-function glowText(ctx, rating) {
+export function glowText(ctx, rating) {
   const { isGold, isZero, glow } = getRatingMeta(rating);
   if (isGold || isZero) {
     ctx.shadowColor = glow(0.8);

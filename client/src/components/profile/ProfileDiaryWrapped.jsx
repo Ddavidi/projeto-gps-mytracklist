@@ -11,6 +11,7 @@ import {
   MenuItem,
   Divider,
   alpha,
+  Button,
 } from '@mui/material';
 import { Link } from 'react-router-dom';
 import RepeatIcon from '@mui/icons-material/Repeat';
@@ -18,17 +19,20 @@ import StarIcon from '@mui/icons-material/Star';
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
 import AutoGraphIcon from '@mui/icons-material/AutoGraph';
 import { getUserDiary, getUserWrapped } from '../../services/reviews';
+import WrappedShareModal from './WrappedShareModal';
+import IosShareIcon from '@mui/icons-material/IosShare';
 import { formatCalendarDate } from '../../utils/date';
 import { getRatingColor } from '../../utils/ratingColor';
 
 const MONTH_NAMES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
-export default function ProfileDiaryWrapped({ userId }) {
+export default function ProfileDiaryWrapped({ userId, avatarUrl }) {
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
   const [diary, setDiary] = useState([]);
   const [wrapped, setWrapped] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [shareOpen, setShareOpen] = useState(false);
 
   useEffect(() => {
     if (!userId) return;
@@ -69,11 +73,24 @@ export default function ProfileDiaryWrapped({ userId }) {
             <AutoGraphIcon color="primary" />
             <Typography variant="h5">Retrospectiva {year}</Typography>
           </Box>
-          <Select size="small" value={year} onChange={(e) => setYear(Number(e.target.value))}>
-            {[currentYear, currentYear - 1, currentYear - 2].map((y) => (
-              <MenuItem key={y} value={y}>{y}</MenuItem>
-            ))}
-          </Select>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            {wrapped?.total > 0 && (
+              <Button
+                size="small"
+                variant="contained"
+                startIcon={<IosShareIcon />}
+                onClick={() => setShareOpen(true)}
+                sx={{ textTransform: 'none', fontWeight: 700 }}
+              >
+                Compartilhar
+              </Button>
+            )}
+            <Select size="small" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+              {[currentYear, currentYear - 1, currentYear - 2].map((y) => (
+                <MenuItem key={y} value={y}>{y}</MenuItem>
+              ))}
+            </Select>
+          </Box>
         </Box>
 
         {!wrapped || wrapped.total === 0 ? (
@@ -220,6 +237,7 @@ export default function ProfileDiaryWrapped({ userId }) {
           ))}
         </Paper>
       )}
+      <WrappedShareModal open={shareOpen} onClose={() => setShareOpen(false)} wrapped={wrapped} avatarUrl={avatarUrl} />
     </Box>
   );
 }

@@ -191,7 +191,7 @@ function ProfilePage() {
       case 3:
         return <ProfileMediaGrid type="artist" reviews={reviews} itemDetails={itemDetails} />;
       case 4:
-        return <ProfileDiaryWrapped userId={uid} />;
+        return <ProfileDiaryWrapped userId={uid} avatarUrl={user?.avatar_url} />;
       case 5:
         return <ProfileListsAndBacklog userId={uid} isOwner />;
       case 6:

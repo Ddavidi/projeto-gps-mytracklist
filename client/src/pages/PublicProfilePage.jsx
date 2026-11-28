@@ -162,7 +162,7 @@ function PublicProfilePage() {
       case 3:
         return <ProfileMediaGrid type="artist" reviews={reviews} itemDetails={itemDetails} />;
       case 4:
-        return <ProfileDiaryWrapped userId={targetUser?.id} />;
+        return <ProfileDiaryWrapped userId={targetUser?.id} avatarUrl={targetUser?.avatar_url} />;
       case 5:
         return <ProfileListsAndBacklog userId={targetUser?.id} isOwner={isOwnProfile} />;
       case 6:
