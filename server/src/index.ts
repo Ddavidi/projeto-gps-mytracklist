@@ -17,6 +17,7 @@ import { createUploadRouter } from './routes/upload.routes';
 import { createFavoriteRouter } from './routes/favorites.routes';
 import { createListRouter } from './routes/lists.routes';
 import { createListenLaterRouter } from './routes/listenLater.routes';
+import { createPublicRouter } from './routes/public.routes';
 import { createAdminRouter } from './routes/admin.routes';
 import { AdminController } from './controllers/AdminController';
 
@@ -143,6 +144,7 @@ async function startServer() {
     app.use('/api/v1/lists', createListRouter(listController));
     app.use('/api/v1/listen-later', createListenLaterRouter(listenLaterController));
     app.use('/api/v1/admin', createAdminRouter(adminController));
+    app.use('/api/v1/public', createPublicRouter(reviewController));
 
     // Error handler global para evitar queda do processo sem headers CORS
     app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

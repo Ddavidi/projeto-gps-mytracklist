@@ -6,7 +6,7 @@ import react from 'eslint-plugin-react'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  globalIgnores(['dist', 'android']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
@@ -32,6 +32,11 @@ export default defineConfig([
       // Acusa componente usado no JSX que não existe (ex.: <CatIcon /> sem definição).
       'react/jsx-no-undef': 'error',
     },
+  },
+  {
+    // Funções serverless do Vercel (Node)
+    files: ['api/**/*.js'],
+    languageOptions: { globals: { ...globals.node } },
   },
   {
     // Testes (Vitest com globals: describe, it, expect...)

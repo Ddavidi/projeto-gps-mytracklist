@@ -143,3 +143,11 @@ export const getUserWrapped = async (userId, year = new Date().getFullYear()) =>
   const response = await api.get(`/reviews/wrapped/${userId}`, { params: { year } });
   return response.data;
 };
+/**
+ * Review pública (link compartilhado). Não precisa de login.
+ * @param {number|string} reviewId
+ */
+export const getPublicReview = async (reviewId) => {
+  const response = await api.get(`/public/reviews/${reviewId}`);
+  return response.data;
+};

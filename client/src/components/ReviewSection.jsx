@@ -31,6 +31,7 @@ import StarIcon from '@mui/icons-material/Star';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import RatingInput from './RatingInput';
 import ShareCardModal from './ShareCardModal';
+import { getPublicReviewUrl } from '../utils/publicLinks';
 import { useAuth } from '../context/AuthContext';
 import IosShareIcon from '@mui/icons-material/IosShare';
 import BirthDateField from './BirthDateField';
@@ -247,6 +248,11 @@ function ReviewSection({ itemType, itemId, itemData = {}, onReviewSaved, trackAv
             rating: currentReview.rating,
           }}
           sharerAvatarUrl={user?.avatar_url}
+          publicUrl={
+            currentReview.id && (currentReview.visibility || 'public') === 'public'
+              ? getPublicReviewUrl(currentReview.id)
+              : undefined
+          }
         />
       )}
       <Snackbar

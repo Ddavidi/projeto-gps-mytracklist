@@ -1,6 +1,6 @@
 {
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/r/:id", "destination": "/api/review-preview?id=:id" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }
-

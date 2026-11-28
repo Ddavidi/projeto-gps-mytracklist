@@ -27,6 +27,7 @@ import { getReviewComments, addReviewComment } from '../services/reviews';
 import { formatDateShort, formatDateTime } from '../utils/date';
 import PlayButton from './PlayButton';
 import ShareCardModal from './ShareCardModal';
+import { getPublicReviewUrl } from '../utils/publicLinks';
 import { getRatingMeta } from '../utils/ratingColor';
 
 const TYPE_LABEL = {
@@ -393,6 +394,7 @@ function ReviewCard({ review }) {
         onClose={() => setShareOpen(false)}
         review={review}
         sharerAvatarUrl={authorAvatar}
+        publicUrl={review.id && (review.visibility || 'public') === 'public' ? getPublicReviewUrl(review.id) : undefined}
       />
 
       {/* Comentários Expandíveis */}

@@ -19,6 +19,7 @@ import AdminPage from './pages/AdminPage';
 import SettingsPage from './pages/SettingsPage';
 import ExplorePage from './pages/ExplorePage';
 import ListDetailsPage from './pages/ListDetailsPage';
+import PublicReviewPage from './pages/PublicReviewPage';
 import { useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
@@ -74,6 +75,7 @@ function App() {
             <Route path="/" element={<HomePage />} />
             <Route path="/explore" element={<ExplorePage />} />
             <Route path="/lists/:id" element={<ListDetailsPage />} />
+            <Route path="/review/:id" element={<PublicReviewPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<LoginPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />

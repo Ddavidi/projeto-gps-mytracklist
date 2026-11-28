@@ -328,6 +328,49 @@ export class ReviewController {
   // Comentários
   // =====================
 
+  /**
+   * Review para a página pública (link compartilhado, sem login).
+   * Só devolve review pública de perfil público — a mesma regra de quem não está logado.
+   * Não expõe o @usuário: só o nome e a foto de quem avaliou.
+   */
+  async getPublicReview(reviewId: number) {
+    try {
+      const access = await checkReviewAccess(this.db, reviewId, undefined);
+      if (!access.ok) return { success: false, status: 404, message: 'Avaliação não encontrada ou não é pública.' };
+
+      const row = await this.db.get(
+        `SELECT r.id, r.item_id, r.item_type, r.item_name, r.item_image_url, r.rating, r.review_text,
+                r.has_spoiler, r.listened_at, r."createdAt", u.name AS author_name, u.avatar_url AS author_avatar,
+                (SELECT COUNT(*) FROM review_likes rl WHERE rl."reviewId" = r.id) AS likes_count
+         FROM reviews r JOIN users u ON u.id = r."userId"
+         WHERE r.id = ?`,
+        [reviewId]
+      );
+      if (!row) return { success: false, status: 404, message: 'Avaliação não encontrada ou não é pública.' };
+
+      return {
+        success: true,
+        review: {
+          id: row.id,
+          item_id: row.item_id,
+          item_type: row.item_type,
+          item_name: row.item_name,
+          item_image_url: row.item_image_url,
+          rating: Number(row.rating),
+          review_text: row.review_text || '',
+          has_spoiler: Boolean(row.has_spoiler),
+          listened_at: row.listened_at,
+          created_at: row.createdAt,
+          likes_count: Number(row.likes_count || 0),
+          author: { name: row.author_name || '', avatar_url: row.author_avatar || '' },
+        },
+      };
+    } catch (error) {
+      console.error('Falha ao buscar avaliação pública:', error);
+      return { success: false, status: 500, message: 'Falha ao buscar avaliação.' };
+    }
+  }
+
   async getReviewComments(reviewId: number, requesterId?: number) {
     try {
       const access = await checkReviewAccess(this.db, reviewId, requesterId);

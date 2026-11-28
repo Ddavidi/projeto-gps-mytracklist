@@ -17,6 +17,7 @@ import {
 import CloseIcon from '@mui/icons-material/Close';
 import DownloadIcon from '@mui/icons-material/Download';
 import IosShareIcon from '@mui/icons-material/IosShare';
+import LinkIcon from '@mui/icons-material/Link';
 import { getAlbumDetails, getArtistDetails, getTrackDetails } from '../services/spotify';
 import {
   getShareLines,
@@ -38,8 +39,9 @@ const DETAIL_LOADERS = { album: getAlbumDetails, track: getTrackDetails, artist:
  * Props:
  * - review: { item_type, item_id, item_name, item_image_url, rating }
  * - sharerAvatarUrl: foto de perfil de quem está compartilhando (pode faltar)
+ * - publicUrl: link público da review (só para review pública); vai junto no texto e no "Copiar link"
  */
-export default function ShareCardModal({ open, onClose, review, sharerAvatarUrl }) {
+export default function ShareCardModal({ open, onClose, review, sharerAvatarUrl, publicUrl }) {
   const canvasRef = useRef(null);
   const [template, setTemplate] = useState('poster'); // poster | cover
   const [format, setFormat] = useState('story'); // story | square
@@ -104,13 +106,22 @@ export default function ShareCardModal({ open, onClose, review, sharerAvatarUrl 
       const result = await shareImage(await getBlob(), {
         fileName,
         title: `${review?.item_name} — ${rating}/10 no MyTrackList`,
-        text: `Minha nota para ${review?.item_name}: ${rating}/10 no MyTrackList`,
+        text: `Minha nota para ${review?.item_name}: ${rating}/10 no MyTrackList${publicUrl ? ` ${publicUrl}` : ''}`,
       });
       if (result === 'downloaded') setToast({ severity: 'info', text: 'Imagem baixada. Agora é só postar nos stories.' });
     } catch {
       setToast({ severity: 'error', text: 'Não foi possível compartilhar. Tente baixar a imagem.' });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      setToast({ severity: 'success', text: 'Link copiado.' });
+    } catch {
+      setToast({ severity: 'info', text: publicUrl });
     }
   };
 
@@ -187,7 +198,12 @@ export default function ShareCardModal({ open, onClose, review, sharerAvatarUrl 
             No celular, "Compartilhar" abre o Instagram, WhatsApp e outros apps.
           </Typography>
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
+        <DialogActions sx={{ px: 3, pb: 2.5, gap: 1, flexWrap: 'wrap', justifyContent: 'center' }}>
+          {publicUrl && (
+            <Button variant="text" startIcon={<LinkIcon />} onClick={handleCopyLink}>
+              Copiar link
+            </Button>
+          )}
           <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleDownload} disabled={!ready || busy}>
             Baixar
           </Button>
