@@ -18,13 +18,17 @@ const clampScore = (n) => Math.min(MAX_SCORE, Math.max(0, n));
  * nota salva e tocar de novo numa nota às vezes apagava a avaliação.
  * Aqui o valor exibido é sempre o valor controlado (ou a prévia enquanto o dedo/mouse está sobre as estrelas).
  *
- * A nota 0 tem um botão próprio à esquerda das estrelas (nas estrelas a menor nota é 1).
+ * Nota 0 sem botão extra: com a nota em 1, tocar de novo na primeira meia estrela zera a nota
+ * (é "tirar a última meia estrela"). Arrastar o dedo para a esquerda das estrelas também dá 0.
+ * Um texto de ajuda abaixo das estrelas explica isso quando faz sentido.
  * As notas extremas brilham: dourado no 10, vermelho no 0.
  */
 function RatingInput({ value, onChange, readOnly = false, size = 'large' }) {
   const starsRef = useRef(null);
   const [preview, setPreview] = useState(null);
   const pointerActive = useRef(false);
+  const dragged = useRef(false);
+  const startX = useRef(0);
 
   const hasValue = value !== null && value !== undefined && !Number.isNaN(Number(value));
   const numericValue = hasValue ? clampScore(Number(value)) : null;
@@ -40,6 +44,8 @@ function RatingInput({ value, onChange, readOnly = false, size = 'large' }) {
   const scoreFromClientX = (clientX) => {
     const rect = starsRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0) return null;
+    // Arrastar para a esquerda das estrelas = nota 0.
+    if (clientX < rect.left) return 0;
     const ratio = (clientX - rect.left) / rect.width;
     // Cada meia estrela vale 1 ponto; tocar em qualquer parte da meia estrela seleciona aquela nota.
     return Math.min(MAX_SCORE, Math.max(1, Math.ceil(ratio * MAX_SCORE)));
@@ -53,6 +59,8 @@ function RatingInput({ value, onChange, readOnly = false, size = 'large' }) {
   const handlePointerDown = (event) => {
     if (!interactive || (event.pointerType === 'mouse' && event.button !== 0)) return;
     pointerActive.current = true;
+    dragged.current = false;
+    startX.current = event.clientX;
     // Mantém o arraste funcionando mesmo se o dedo sair da área das estrelas.
     try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* noop */ }
     setPreview(scoreFromClientX(event.clientX));
@@ -62,14 +70,20 @@ function RatingInput({ value, onChange, readOnly = false, size = 'large' }) {
     if (!interactive) return;
     // Mouse: prévia ao passar por cima. Toque/caneta: só enquanto o dedo está pressionado (arrastar).
     if (event.pointerType === 'mouse' || pointerActive.current) {
-      setPreview(scoreFromClientX(event.clientX));
+      const next = scoreFromClientX(event.clientX);
+      // Mais de ~8px de movimento conta como arraste (não como toque).
+      if (pointerActive.current && Math.abs(event.clientX - startX.current) > 8) dragged.current = true;
+      setPreview(next);
     }
   };
 
   const handlePointerUp = (event) => {
     if (!interactive || !pointerActive.current) return;
     pointerActive.current = false;
-    commit(scoreFromClientX(event.clientX));
+    let score = scoreFromClientX(event.clientX);
+    // Toque (sem arrastar) na primeira meia estrela quando a nota já é 1: zera.
+    if (!dragged.current && score === 1 && numericValue === 1) score = 0;
+    commit(score);
     if (event.pointerType !== 'mouse') setPreview(null);
   };
 
@@ -110,49 +124,17 @@ function RatingInput({ value, onChange, readOnly = false, size = 'large' }) {
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', flexDirection: 'column', my: readOnly ? 0 : 1.5 }}>
       {!readOnly && (
-        <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5 }}>
-          Toque no 0 ou nas estrelas
-        </Typography>
-      )}
-      <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
-      {interactive && (
-        <Box
-          component="button"
-          type="button"
-          aria-label="Dar nota 0"
-          aria-pressed={numericValue === 0}
-          onClick={() => {
-            setPreview(null);
-            if (numericValue !== 0) onChange(0);
-          }}
-          onPointerEnter={(e) => e.pointerType === 'mouse' && setPreview(0)}
-          onPointerLeave={(e) => e.pointerType === 'mouse' && setPreview(null)}
-          className="mtl-mono"
-          sx={(theme) => {
-            const zero = getRatingMeta(0);
-            const active = isZeroShown;
-            return {
-              width: iconSize,
-              height: iconSize,
-              p: 0,
-              borderRadius: '50%',
-              border: '1.5px solid',
-              borderColor: active ? zero.color : theme.palette.action.disabled,
-              bgcolor: active ? alpha(zero.color, 0.16) : 'transparent',
-              color: active ? zero.color : theme.palette.text.secondary,
-              fontWeight: 800,
-              fontSize: Math.round(iconSize * 0.45),
-              lineHeight: 1,
-              cursor: 'pointer',
-              WebkitTapHighlightColor: 'transparent',
-              transition: 'all 0.2s ease',
-              boxShadow: active ? `0 0 12px ${zero.glow(0.55)}, inset 0 0 6px ${zero.glow(0.25)}` : 'none',
-              '&:focus-visible': { outline: `2px solid ${theme.palette.primary.main}`, outlineOffset: 2 },
-            };
-          }}
+        <Typography
+          variant="caption"
+          aria-live="polite"
+          sx={{ mb: 0.5, color: numericValue === 0 ? getRatingMeta(0).color : 'text.secondary', fontWeight: numericValue === 0 ? 700 : 400 }}
         >
-          0
-        </Box>
+          {numericValue === 1
+            ? 'Toque de novo na 1ª estrela para dar 0'
+            : numericValue === 0
+              ? 'Nota zero · toque nas estrelas para mudar'
+              : 'Toque ou arraste nas estrelas'}
+        </Typography>
       )}
       <Box
         ref={starsRef}
@@ -220,7 +202,6 @@ function RatingInput({ value, onChange, readOnly = false, size = 'large' }) {
             </Box>
           );
         })}
-      </Box>
       </Box>
       {hasValue && size !== 'small' && (
         <Box

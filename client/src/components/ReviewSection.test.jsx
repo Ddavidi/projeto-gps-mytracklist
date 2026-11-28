@@ -62,7 +62,9 @@ describe('ReviewSection — publicar avaliação', () => {
     saveReview.mockResolvedValue({ reviewId: 1 });
     render(<ReviewSection itemType="album" itemId="album-1" itemData={{ name: 'Disco' }} defaultEditing />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Dar nota 0' }));
+    const slider = await screen.findByRole('slider');
+    tapScore(slider, 1);
+    tapScore(slider, 1); // com nota 1, tocar de novo na primeira meia estrela zera
     const publish = screen.getByRole('button', { name: 'Publicar Avaliação' });
     expect(publish).toBeEnabled();
     fireEvent.click(publish);
