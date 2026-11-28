@@ -1,4 +1,5 @@
 import { IDatabase } from '../interfaces/IDatabase';
+import { checkReviewAccess } from '../utils/reviewAccess';
 
 type ItemType = 'track' | 'album' | 'artist';
 
@@ -257,6 +258,9 @@ export class SocialController {
    */
   async likeReview(userId: number, reviewId: number) {
     try {
+      const access = await checkReviewAccess(this.db, reviewId, userId);
+      if (!access.ok) return { success: false, status: access.status, message: access.message };
+
       await this.db.run(
         'INSERT INTO review_likes ("userId", "reviewId", "createdAt") VALUES (?, ?, CURRENT_TIMESTAMP)',
         [userId, reviewId]
@@ -308,8 +312,11 @@ export class SocialController {
   /**
    * Retorna quem curtiu uma avaliação (id do user, username) + contagem total.
    */
-  async getReviewLikesWithUsers(reviewId: number) {
+  async getReviewLikesWithUsers(reviewId: number, requesterId?: number) {
     try {
+      const access = await checkReviewAccess(this.db, reviewId, requesterId);
+      if (!access.ok) return { success: false, status: access.status, message: access.message };
+
       const likes = await this.db.all(
         `SELECT u.id, u.username, rl."createdAt" as liked_at
          FROM review_likes rl

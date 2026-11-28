@@ -1,6 +1,13 @@
 import { Router, Request, Response } from 'express';
 import { SocialController } from '../controllers/SocialController';
 import { requireAuth } from '../middleware/auth';
+import { verifyToken } from '../utils/jwt';
+
+function getOptionalUserId(req: Request): number | undefined {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return undefined;
+  return verifyToken(header.slice(7))?.userId;
+}
 
 type ItemType = 'track' | 'album' | 'artist';
 const VALID_ITEM_TYPES: ItemType[] = ['track', 'album', 'artist'];
@@ -145,7 +152,7 @@ export function createSocialRouter(socialController: SocialController): Router {
     if (result.success) {
       res.status(201).json({ message: 'Avaliação curtida.' });
     } else {
-      res.status(400).json({ error: result.message });
+      res.status((result as any).status || 400).json({ error: result.message });
     }
   });
 
@@ -170,11 +177,11 @@ export function createSocialRouter(socialController: SocialController): Router {
    * Retorna quem curtiu uma avaliação. Público.
    */
   router.get('/reviews/:reviewId/likes', async (req: Request, res: Response) => {
-    const result = await socialController.getReviewLikesWithUsers(Number(req.params.reviewId));
+    const result = await socialController.getReviewLikesWithUsers(Number(req.params.reviewId), getOptionalUserId(req));
     if (result.success) {
       res.json({ likes: result.likes, count: result.count });
     } else {
-      res.status(500).json({ error: result.message });
+      res.status((result as any).status || 500).json({ error: result.message });
     }
   });
 

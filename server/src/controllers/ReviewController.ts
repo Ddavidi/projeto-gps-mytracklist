@@ -1,4 +1,5 @@
 import { IDatabase } from '../interfaces/IDatabase';
+import { checkReviewAccess } from '../utils/reviewAccess';
 
 type ItemType = 'track' | 'album' | 'artist';
 
@@ -327,8 +328,11 @@ export class ReviewController {
   // Comentários
   // =====================
 
-  async getReviewComments(reviewId: number) {
+  async getReviewComments(reviewId: number, requesterId?: number) {
     try {
+      const access = await checkReviewAccess(this.db, reviewId, requesterId);
+      if (!access.ok) return { success: false, status: access.status, message: access.message };
+
       const comments = await this.db.all(
         `SELECT c.id, c.content, c.created_at, u.username as user_username, u.avatar_url as user_avatar, u.id as user_id 
          FROM review_comments c 
@@ -349,6 +353,9 @@ export class ReviewController {
       if (!content || content.trim() === '') {
         return { success: false, message: 'O comentário não pode ser vazio.' };
       }
+
+      const access = await checkReviewAccess(this.db, reviewId, userId);
+      if (!access.ok) return { success: false, status: access.status, message: access.message };
 
       const result = await this.db.run(
         'INSERT INTO review_comments (review_id, user_id, content, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)',

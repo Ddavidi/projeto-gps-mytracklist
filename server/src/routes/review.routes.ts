@@ -165,9 +165,9 @@ export function createReviewRouter(reviewController: ReviewController): Router {
   // ==========================
 
   router.get('/:reviewId/comments', async (req: Request, res: Response) => {
-    const result = await reviewController.getReviewComments(Number(req.params.reviewId));
+    const result = await reviewController.getReviewComments(Number(req.params.reviewId), req.user!.userId);
     if (result.success) res.json(result.comments);
-    else res.status(500).json({ error: result.message });
+    else res.status((result as any).status || 500).json({ error: result.message });
   });
 
   router.post('/:reviewId/comments', async (req: Request, res: Response) => {
@@ -176,7 +176,7 @@ export function createReviewRouter(reviewController: ReviewController): Router {
 
     const result = await reviewController.addComment(Number(req.params.reviewId), req.user!.userId, content);
     if (result.success) res.status(201).json({ success: true, message: 'Comentário adicionado.' });
-    else res.status(400).json({ error: result.message });
+    else res.status((result as any).status || 400).json({ error: result.message });
   });
 
   /**
