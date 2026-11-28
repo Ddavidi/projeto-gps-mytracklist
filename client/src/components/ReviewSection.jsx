@@ -30,6 +30,9 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import StarIcon from '@mui/icons-material/Star';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import RatingInput from './RatingInput';
+import ShareCardModal from './ShareCardModal';
+import { useAuth } from '../context/AuthContext';
+import IosShareIcon from '@mui/icons-material/IosShare';
 import BirthDateField from './BirthDateField';
 import { getUserReviewForItem, saveReview, deleteReview } from '../services/reviews';
 
@@ -70,6 +73,9 @@ function ReviewSection({ itemType, itemId, itemData = {}, onReviewSaved, trackAv
   const [snackbarOpen, setSnackbarOpen] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState('');
   const [snackbarSeverity, setSnackbarSeverity] = useState('success');
+  const [shareOpen, setShareOpen] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+  const { user } = useAuth() || {};
 
   const syncReviewState = useCallback((review) => {
     setCurrentReview(review);
@@ -170,6 +176,7 @@ function ReviewSection({ itemType, itemId, itemData = {}, onReviewSaved, trackAv
 
       setSnackbarMessage('Avaliação salva com sucesso!');
       setSnackbarSeverity('success');
+      setJustSaved(true);
       setSnackbarOpen(true);
     } catch (err) {
       console.error('Falha ao salvar avaliação:', err);
@@ -219,6 +226,57 @@ function ReviewSection({ itemType, itemId, itemData = {}, onReviewSaved, trackAv
   }
 
   const hasReview = Boolean(currentReview && currentReview.rating !== undefined && currentReview.rating !== null);
+
+  const openShare = () => {
+    setSnackbarOpen(false);
+    setShareOpen(true);
+  };
+
+  // Modal de compartilhar + aviso "salva", presentes em qualquer modo da seção.
+  const overlays = (
+    <>
+      {hasReview && (
+        <ShareCardModal
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          review={{
+            item_type: itemType,
+            item_id: itemId,
+            item_name: itemData.name || currentReview.item_name,
+            item_image_url: itemData.imageUrl || currentReview.item_image_url,
+            rating: currentReview.rating,
+          }}
+          sharerAvatarUrl={user?.avatar_url}
+        />
+      )}
+      <Snackbar
+        open={snackbarOpen}
+        autoHideDuration={justSaved ? 7000 : 4000}
+        onClose={() => {
+          setSnackbarOpen(false);
+          setJustSaved(false);
+        }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        sx={{ bottom: 96 }}
+      >
+        <Alert
+          onClose={() => setSnackbarOpen(false)}
+          severity={snackbarSeverity}
+          variant="filled"
+          sx={{ borderRadius: 2, alignItems: 'center' }}
+          action={
+            justSaved && snackbarSeverity === 'success' && hasReview ? (
+              <Button color="inherit" size="small" startIcon={<IosShareIcon />} onClick={openShare} sx={{ fontWeight: 800 }}>
+                Compartilhar
+              </Button>
+            ) : undefined
+          }
+        >
+          {snackbarMessage}
+        </Alert>
+      </Snackbar>
+    </>
+  );
 
   // ==========================================
   // 1. MODO COLAPSADO (Ainda não avaliado)
@@ -347,6 +405,15 @@ function ReviewSection({ itemType, itemId, itemData = {}, onReviewSaved, trackAv
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Button
               size="small"
+              variant="contained"
+              startIcon={<IosShareIcon sx={{ fontSize: 16 }} />}
+              onClick={openShare}
+              sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}
+            >
+              Compartilhar
+            </Button>
+            <Button
+              size="small"
               variant="outlined"
               startIcon={<EditOutlinedIcon sx={{ fontSize: 16 }} />}
               onClick={() => setIsEditing(true)}
@@ -447,6 +514,7 @@ function ReviewSection({ itemType, itemId, itemData = {}, onReviewSaved, trackAv
             )}
           </Box>
         )}
+        {overlays}
       </Paper>
     );
   }
@@ -678,17 +746,7 @@ function ReviewSection({ itemType, itemId, itemData = {}, onReviewSaved, trackAv
         </Box>
       </Box>
 
-      <Snackbar
-        open={snackbarOpen}
-        autoHideDuration={4000}
-        onClose={() => setSnackbarOpen(false)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        sx={{ bottom: 96 }}
-      >
-        <Alert onClose={() => setSnackbarOpen(false)} severity={snackbarSeverity} variant="filled" sx={{ borderRadius: 2 }}>
-          {snackbarMessage}
-        </Alert>
-      </Snackbar>
+      {overlays}
     </Paper>
   );
 }

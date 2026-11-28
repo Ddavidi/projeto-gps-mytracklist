@@ -391,7 +391,8 @@ function ReviewCard({ review }) {
       <ShareCardModal
         open={shareOpen}
         onClose={() => setShareOpen(false)}
-        review={{ ...review, user_username: authorUsername }}
+        review={review}
+        sharerAvatarUrl={authorAvatar}
       />
 
       {/* Comentários Expandíveis */}

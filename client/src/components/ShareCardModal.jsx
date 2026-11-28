@@ -10,240 +10,200 @@ import {
   Typography,
   ToggleButtonGroup,
   ToggleButton,
+  CircularProgress,
+  Snackbar,
+  Alert,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import DownloadIcon from '@mui/icons-material/Download';
-import ShareIcon from '@mui/icons-material/Share';
-import { useThemeMode } from '../context/ThemeContext';
+import IosShareIcon from '@mui/icons-material/IosShare';
+import { getAlbumDetails, getArtistDetails, getTrackDetails } from '../services/spotify';
+import {
+  getShareLines,
+  getShareCoverUrl,
+  loadImage,
+  renderShareCard,
+  canvasToBlob,
+  shareImage,
+  downloadBlob,
+  shareFileName,
+} from '../utils/shareCard';
 
-function wrapText(ctx, text, maxWidth, maxLines) {
-  const words = String(text || '').split(/\s+/);
-  const lines = [];
-  let current = '';
-  for (const word of words) {
-    const test = current ? `${current} ${word}` : word;
-    if (ctx.measureText(test).width > maxWidth && current) {
-      lines.push(current);
-      current = word;
-      if (lines.length >= maxLines) break;
-    } else {
-      current = test;
-    }
-  }
-  if (current && lines.length < maxLines) lines.push(current);
-  if (lines.length === maxLines && words.join(' ').length > lines.join(' ').length) {
-    lines[maxLines - 1] = lines[maxLines - 1].replace(/\s+\S*$/, '') + '...';
-  }
-  return lines;
-}
+const DETAIL_LOADERS = { album: getAlbumDetails, track: getTrackDetails, artist: getArtistDetails };
 
-export default function ShareCardModal({ open, onClose, review }) {
-  const { palette } = useThemeMode();
+/**
+ * Cartão de compartilhamento da nota.
+ * Mostra a foto de quem compartilha (nunca o @usuário), a nota, o logo e o nome do app.
+ *
+ * Props:
+ * - review: { item_type, item_id, item_name, item_image_url, rating }
+ * - sharerAvatarUrl: foto de perfil de quem está compartilhando (pode faltar)
+ */
+export default function ShareCardModal({ open, onClose, review, sharerAvatarUrl }) {
   const canvasRef = useRef(null);
-  const [format, setFormat] = useState('story'); // story (9:16) | square (1:1)
-  const [ready, setReady] = useState(false);
+  const [template, setTemplate] = useState('poster'); // poster | cover
+  const [format, setFormat] = useState('story'); // story | square
+  const [assets, setAssets] = useState(null); // { lines, coverImg, avatarImg }
+  const [rendering, setRendering] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState(null);
 
+  const itemType = review?.item_type || 'album';
+  const rating = Number(review?.rating ?? 0);
+
+  // 1) Ao abrir: busca artista/álbum no Spotify e carrega capa + foto.
   useEffect(() => {
-    if (!open || !review) return;
-    setReady(false);
-
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const width = 1080;
-    const height = format === 'story' ? 1920 : 1080;
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-
-    const drawCard = (coverImg) => {
-      // Fundo baseado na paleta ativa
-      ctx.fillStyle = palette.bg;
-      ctx.fillRect(0, 0, width, height);
-
-      // Halo suave com cor primária
-      const grad = ctx.createRadialGradient(width * 0.8, height * 0.15, 40, width * 0.5, height * 0.35, width * 0.9);
-      grad.addColorStop(0, `${palette.primary}38`);
-      grad.addColorStop(1, 'transparent');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, width, height);
-
-      // Painel central
-      const pad = 76;
-      const cardX = pad;
-      const cardY = format === 'story' ? 180 : 68;
-      const cardW = width - pad * 2;
-      const cardH = height - cardY * 2;
-
-      ctx.fillStyle = palette.surface;
-      ctx.strokeStyle = palette.border;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.roundRect(cardX, cardY, cardW, cardH, 36);
-      ctx.fill();
-      ctx.stroke();
-
-      // Cabeçalho marca
-      ctx.fillStyle = palette.primary;
-      ctx.font = '800 38px "Bricolage Grotesque", sans-serif';
-      ctx.fillText('MyTrackList', cardX + 56, cardY + 86);
-
-      ctx.fillStyle = palette.textMuted;
-      ctx.font = '600 28px "Plus Jakarta Sans", sans-serif';
-      const authorLabel = `@${review.user_username || review.author_username || 'usuario'}`;
-      const authorW = ctx.measureText(authorLabel).width;
-      ctx.fillText(authorLabel, cardX + cardW - 56 - authorW, cardY + 84);
-
-      // Capa
-      const coverSize = format === 'story' ? 560 : 340;
-      const coverX = format === 'story' ? (width - coverSize) / 2 : cardX + 56;
-      const coverY = cardY + 145;
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(coverX, coverY, coverSize, coverSize, 26);
-      ctx.clip();
-      if (coverImg) {
-        ctx.drawImage(coverImg, coverX, coverY, coverSize, coverSize);
-      } else {
-        ctx.fillStyle = palette.elevated;
-        ctx.fillRect(coverX, coverY, coverSize, coverSize);
+    if (!open || !review) return undefined;
+    let cancelled = false;
+    setAssets(null);
+    (async () => {
+      let details = null;
+      try {
+        details = review.item_id ? await DETAIL_LOADERS[itemType]?.(review.item_id) : null;
+      } catch {
+        details = null; // sem Spotify: usa o que a review já tem
       }
-      ctx.restore();
-
-      // Título e Nota
-      const infoX = format === 'story' ? cardX + 56 : coverX + coverSize + 44;
-      const infoW = format === 'story' ? cardW - 112 : cardX + cardW - 56 - infoX;
-      let cursorY = format === 'story' ? coverY + coverSize + 76 : coverY + 54;
-
-      ctx.fillStyle = palette.text;
-      ctx.font = '800 46px "Bricolage Grotesque", sans-serif';
-      const titleLines = wrapText(ctx, review.item_name || 'Álbum', infoW, 2);
-      for (const line of titleLines) {
-        ctx.fillText(line, infoX, cursorY);
-        cursorY += 56;
+      const [coverImg, avatarImg] = await Promise.all([
+        loadImage(getShareCoverUrl(itemType, details, review.item_image_url)),
+        loadImage(sharerAvatarUrl),
+      ]);
+      if (!cancelled) {
+        setAssets({ lines: getShareLines(itemType, review.item_name, details), coverImg, avatarImg });
       }
-
-      // Badge da Nota
-      cursorY += 16;
-      ctx.fillStyle = palette.primary;
-      ctx.beginPath();
-      ctx.roundRect(infoX, cursorY - 38, 184, 62, 16);
-      ctx.fill();
-      ctx.fillStyle = palette.primaryContrast;
-      ctx.font = '700 36px "JetBrains Mono", monospace';
-      ctx.fillText(`${review.rating} / 10`, infoX + 26, cursorY + 4);
-
-      // Texto da review
-      const textStartY = format === 'story' ? cursorY + 86 : Math.max(cursorY + 74, coverY + coverSize + 64);
-      const textX = cardX + 56;
-      const textMaxW = cardW - 112;
-
-      if (review.review_text && !review.has_spoiler) {
-        ctx.fillStyle = palette.text;
-        ctx.font = '500 32px "Plus Jakarta Sans", sans-serif';
-        const lines = wrapText(ctx, `"${review.review_text}"`, textMaxW, format === 'story' ? 6 : 3);
-        let y = textStartY;
-        for (const line of lines) {
-          ctx.fillText(line, textX, y);
-          y += 46;
-        }
-      }
-
-      // Rodapé
-      ctx.fillStyle = palette.textMuted;
-      ctx.font = '500 24px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText('projeto-gps-mytracklist.vercel.app', cardX + 56, cardY + cardH - 44);
-      setReady(true);
+    })();
+    return () => {
+      cancelled = true;
     };
+  }, [open, review, itemType, sharerAvatarUrl]);
 
-    if (review.item_image_url) {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => drawCard(img);
-      img.onerror = () => drawCard(null);
-      img.src = review.item_image_url;
-    } else {
-      drawCard(null);
-    }
-  }, [open, review, format, palette]);
+  // 2) Redesenha quando muda modelo, formato ou dados.
+  useEffect(() => {
+    if (!open || !assets || !canvasRef.current) return undefined;
+    let cancelled = false;
+    setRendering(true);
+    renderShareCard(canvasRef.current, { template, format, itemType, rating, ...assets }).finally(() => {
+      if (!cancelled) setRendering(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, assets, template, format, itemType, rating]);
 
-  const handleDownload = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const link = document.createElement('a');
-    link.download = `mytracklist-${(review?.item_name || 'review').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
+  const ready = Boolean(assets) && !rendering;
+  const fileName = shareFileName(review?.item_name);
+
+  const getBlob = async () => {
+    const blob = await canvasToBlob(canvasRef.current);
+    if (!blob) throw new Error('Não foi possível gerar a imagem.');
+    return blob;
   };
 
-  const handleNativeShare = async () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    if (navigator.share && navigator.canShare) {
-      canvas.toBlob(async (blob) => {
-        if (!blob) return handleDownload();
-        const file = new File([blob], 'mytracklist-review.png', { type: 'image/png' });
-        if (navigator.canShare({ files: [file] })) {
-          try {
-            await navigator.share({
-              files: [file],
-              title: `${review?.item_name} — ${review?.rating}/10 no MyTrackList`,
-            });
-            return;
-          } catch {
-            // usuário cancelou
-          }
-        } else {
-          handleDownload();
-        }
+  const handleShare = async () => {
+    setBusy(true);
+    try {
+      const result = await shareImage(await getBlob(), {
+        fileName,
+        title: `${review?.item_name} — ${rating}/10 no MyTrackList`,
+        text: `Minha nota para ${review?.item_name}: ${rating}/10 no MyTrackList`,
       });
-    } else {
-      handleDownload();
+      if (result === 'downloaded') setToast({ severity: 'info', text: 'Imagem baixada. Agora é só postar nos stories.' });
+    } catch {
+      setToast({ severity: 'error', text: 'Não foi possível compartilhar. Tente baixar a imagem.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownload = async () => {
+    setBusy(true);
+    try {
+      downloadBlob(await getBlob(), fileName);
+      setToast({ severity: 'success', text: 'Imagem baixada.' });
+    } catch {
+      setToast({ severity: 'error', text: 'Não foi possível gerar a imagem.' });
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Typography variant="h6">Compartilhar Card</Typography>
-        <IconButton size="small" onClick={onClose}>
-          <CloseIcon fontSize="small" />
-        </IconButton>
-      </DialogTitle>
-      <DialogContent sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-        <ToggleButtonGroup
-          size="small"
-          exclusive
-          value={format}
-          onChange={(e, val) => val && setFormat(val)}
-          color="primary"
-        >
-          <ToggleButton value="story">Stories (9:16)</ToggleButton>
-          <ToggleButton value="square">Quadrado (1:1)</ToggleButton>
-        </ToggleButtonGroup>
+    <>
+      <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pb: 1 }}>
+          <Typography variant="h6" component="span">Compartilhar nota</Typography>
+          <IconButton size="small" onClick={onClose} aria-label="Fechar">
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.5 }}>
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            fullWidth
+            value={template}
+            onChange={(e, val) => val && setTemplate(val)}
+            color="primary"
+            aria-label="Modelo do cartão"
+          >
+            <ToggleButton value="poster" sx={{ textTransform: 'none', fontWeight: 700 }}>Pôster</ToggleButton>
+            <ToggleButton value="cover" sx={{ textTransform: 'none', fontWeight: 700 }}>Capa cheia</ToggleButton>
+          </ToggleButtonGroup>
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={format}
+            onChange={(e, val) => val && setFormat(val)}
+            aria-label="Formato da imagem"
+          >
+            <ToggleButton value="story" sx={{ textTransform: 'none' }}>Story 9:16</ToggleButton>
+            <ToggleButton value="square" sx={{ textTransform: 'none' }}>Quadrado 1:1</ToggleButton>
+          </ToggleButtonGroup>
 
-        <Box
-          sx={{
-            width: '100%',
-            maxWidth: format === 'story' ? 240 : 320,
-            borderRadius: 2.5,
-            overflow: 'hidden',
-            border: '1px solid',
-            borderColor: 'divider',
-          }}
-        >
-          <canvas ref={canvasRef} style={{ width: '100%', height: 'auto', display: 'block' }} />
-        </Box>
-      </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
-        <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleDownload} disabled={!ready}>
-          Baixar PNG
-        </Button>
-        <Button variant="contained" startIcon={<ShareIcon />} onClick={handleNativeShare} disabled={!ready}>
-          Compartilhar
-        </Button>
-      </DialogActions>
-    </Dialog>
+          <Box
+            sx={{
+              position: 'relative',
+              width: '100%',
+              maxWidth: format === 'story' ? 230 : 300,
+              aspectRatio: format === 'story' ? '9 / 16' : '1 / 1',
+              borderRadius: 2.5,
+              overflow: 'hidden',
+              border: '1px solid',
+              borderColor: 'divider',
+              bgcolor: '#0B0E11',
+            }}
+          >
+            <canvas
+              ref={canvasRef}
+              aria-label="Prévia do cartão"
+              style={{ width: '100%', height: '100%', display: 'block', opacity: assets ? 1 : 0 }}
+            />
+            {!ready && (
+              <Box sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
+                <CircularProgress size={28} />
+              </Box>
+            )}
+          </Box>
+          <Typography variant="caption" color="text.secondary" textAlign="center">
+            No celular, "Compartilhar" abre o Instagram, WhatsApp e outros apps.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
+          <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleDownload} disabled={!ready || busy}>
+            Baixar
+          </Button>
+          <Button variant="contained" startIcon={<IosShareIcon />} onClick={handleShare} disabled={!ready || busy}>
+            Compartilhar
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Snackbar
+        open={Boolean(toast)}
+        autoHideDuration={3500}
+        onClose={() => setToast(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        {toast ? <Alert severity={toast.severity} variant="filled">{toast.text}</Alert> : undefined}
+      </Snackbar>
+    </>
   );
 }
-
