@@ -111,3 +111,9 @@ export const getExploreCharts = async () => {
   const response = await api.get('/spotify/explore');
   return response.data;
 };
+
+/** Músicas e álbuns ouvidos recentemente no Spotify que você ainda não avaliou. */
+export const getRateSuggestions = async () => {
+  const response = await api.get('/spotify/me/rate-suggestions');
+  return response.data;
+};

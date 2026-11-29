@@ -109,4 +109,15 @@ describe('ReviewSection — publicar avaliação', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(slider).toHaveAttribute('aria-valuenow', '3');
   });
+
+  it('avaliação rápida: tocar nas estrelas sem abrir o formulário já salva', async () => {
+    getUserReviewForItem.mockResolvedValue(null);
+    saveReview.mockResolvedValue({ reviewId: 3 });
+    render(<ReviewSection itemType="album" itemId="album-1" itemData={{ name: 'Disco' }} />);
+    expect(await screen.findByRole('button', { name: /Fazer Review/ })).toBeInTheDocument();
+    tapScore(screen.getByRole('slider'), 8);
+    await waitFor(() => expect(saveReview).toHaveBeenCalledTimes(1));
+    expect(saveReview.mock.calls[0][2]).toBe(8);
+    expect(await screen.findByText('Sua Avaliação')).toBeInTheDocument();
+  });
 });

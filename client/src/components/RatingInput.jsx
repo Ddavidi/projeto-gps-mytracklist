@@ -23,7 +23,7 @@ const clampScore = (n) => Math.min(MAX_SCORE, Math.max(0, n));
  * Um texto de ajuda abaixo das estrelas explica isso quando faz sentido.
  * As notas extremas brilham: dourado no 10, vermelho no 0.
  */
-function RatingInput({ value, onChange, readOnly = false, size = 'large' }) {
+function RatingInput({ value, onChange, readOnly = false, size = 'large', hideHint = false }) {
   const starsRef = useRef(null);
   const [preview, setPreview] = useState(null);
   const pointerActive = useRef(false);
@@ -123,7 +123,7 @@ function RatingInput({ value, onChange, readOnly = false, size = 'large' }) {
 
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', flexDirection: 'column', my: readOnly ? 0 : 1.5 }}>
-      {!readOnly && (
+      {!readOnly && !hideHint && (
         <Typography
           variant="caption"
           aria-live="polite"

@@ -35,7 +35,10 @@ import PlayButton from '../components/PlayButton';
 import MediaActionBar from '../components/MediaActionBar';
 import { formatCalendarDate } from '../utils/date';
 
+import AlbumTrackRater from '../components/AlbumTrackRater';
+
 function AlbumDetailsPage() {
+  const [raterOpen, setRaterOpen] = useState(false);
   const { id } = useParams();
   const navigate = useNavigate();
   const [album, setAlbum] = useState(null);
@@ -259,9 +262,14 @@ function AlbumDetailsPage() {
               </Paper>
 
               {/* Tracklist */}
-              <Typography variant="h5" gutterBottom sx={{ mb: 2 }}>
-                Faixas do Álbum
-              </Typography>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 2 }}>
+                <Typography variant="h5">Faixas do Álbum</Typography>
+                {album.tracks?.length > 0 && (
+                  <Button variant="outlined" size="small" onClick={() => setRaterOpen(true)} sx={{ textTransform: 'none', fontWeight: 700 }}>
+                    Avaliar faixa por faixa
+                  </Button>
+                )}
+              </Box>
               <Paper sx={{ borderRadius: 3.5, overflow: 'hidden', mb: 5 }}>
                 <List disablePadding>
                   {album.tracks?.map((track, index) => (
@@ -378,6 +386,12 @@ function AlbumDetailsPage() {
           </>
         )}
       </Dialog>
+      <AlbumTrackRater
+        open={raterOpen}
+        onClose={() => setRaterOpen(false)}
+        album={album}
+        onSaved={() => fetchTrackRatings(album.tracks)}
+      />
     </Box>
   );
 }

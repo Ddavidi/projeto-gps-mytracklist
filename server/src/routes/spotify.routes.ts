@@ -2,6 +2,8 @@ import { Router, Request, Response } from 'express';
 import { SpotifyService, SpotifyApiError } from '../services/SpotifyService';
 import { UserController } from '../controllers/UserController';
 import { requireAuth } from '../middleware/auth';
+import { ControllerFactory } from '../factories/ControllerFactory';
+import { buildRateSuggestions } from '../utils/rateSuggestions';
 
 function sendSpotifyError(res: Response, err: any, fallback: string) {
   if (err instanceof SpotifyApiError) {
@@ -274,6 +276,26 @@ export function createSpotifyRouter(spotifyService: SpotifyService, userControll
   // ==========================================
   // PLAYER CONTROL ROUTES (usa o token do user logado via JWT)
   // ==========================================
+
+  /**
+   * GET /spotify/me/rate-suggestions
+   * Músicas e álbuns ouvidos recentemente no Spotify que a pessoa ainda não avaliou.
+   */
+  router.get('/me/rate-suggestions', async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).user?.userId;
+      const recent = await spotifyService.withUserToken(userId, userController, (accessToken) =>
+        spotifyService.getUserRecentlyPlayed(accessToken)
+      );
+      const rated = await ControllerFactory.getDatabase().all(
+        `SELECT item_type, item_id FROM reviews WHERE "userId" = ? AND item_type IN ('track', 'album')`,
+        [userId]
+      );
+      res.json(buildRateSuggestions(recent, rated));
+    } catch (err: any) {
+      sendSpotifyError(res, err, 'Falha ao buscar o que você ouviu no Spotify.');
+    }
+  });
 
   /**
    * GET /spotify/me/playlists

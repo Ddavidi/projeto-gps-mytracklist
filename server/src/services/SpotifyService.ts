@@ -372,6 +372,8 @@ export class SpotifyService {
         artist: item.track.artists?.map((a: any) => a.name).join(', ') || '',
         artistId: item.track.artists?.[0]?.id || null,
         album: item.track.album?.name || '',
+        albumId: item.track.album?.id || null,
+        albumArtist: item.track.album?.artists?.map((a: any) => a.name).join(', ') || '',
         imageUrl: item.track.album?.images?.[0]?.url || '',
         playedAt: item.played_at,
         durationMs: item.track.duration_ms || 0,

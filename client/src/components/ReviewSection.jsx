@@ -306,7 +306,7 @@ function ReviewSection({ itemType, itemId, itemData = {}, onReviewSaved, trackAv
               Sua Avaliação
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              Você ainda não avaliou este item.
+              Toque nas estrelas para dar só a nota, ou faça uma review completa.
             </Typography>
           </Box>
 
@@ -335,6 +335,13 @@ function ReviewSection({ itemType, itemId, itemData = {}, onReviewSaved, trackAv
             </IconButton>
           </Box>
         </Box>
+
+        {/* Avaliação rápida: tocar na nota já salva (texto, data e vibes podem vir depois) */}
+        <Box sx={{ mt: 1, display: 'flex', alignItems: 'center', gap: 1.5 }} aria-label="Avaliação rápida">
+          <RatingInput value={null} onChange={(r) => handleSaveReview(r)} readOnly={isSubmitting} />
+          {isSubmitting && <CircularProgress size={20} />}
+        </Box>
+        {overlays}
       </Paper>
     );
   }

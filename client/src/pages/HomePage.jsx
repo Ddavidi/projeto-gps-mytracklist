@@ -26,6 +26,7 @@ import api from '../services/api';
 
 import RetentionWidget from '../components/RetentionWidget';
 import FollowSuggestions from '../components/FollowSuggestions';
+import SpotifyRateSuggestions from '../components/SpotifyRateSuggestions';
 
 function HomePage() {
   const { user, isAuthenticated } = useAuth();
@@ -465,6 +466,9 @@ function HomePage() {
 
       {/* Sequência de dias avaliando + meta do ano */}
       <RetentionWidget />
+
+      {/* O que você ouviu no Spotify e ainda não avaliou */}
+      <SpotifyRateSuggestions />
 
       {/* Vitrine horizontal de lançamentos */}
       <TrendingGrid limit={8} />
