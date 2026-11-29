@@ -1,5 +1,6 @@
 import { IDatabase } from '../interfaces/IDatabase';
 import { checkReviewAccess } from '../utils/reviewAccess';
+import { createNotification } from '../services/NotificationService';
 
 type ItemType = 'track' | 'album' | 'artist';
 
@@ -44,14 +45,7 @@ export class SocialController {
             'INSERT INTO follow_requests (requester_id, target_id, created_at) VALUES (?, ?, CURRENT_TIMESTAMP)',
             [followerId, followingId]
           );
-          try {
-            await this.db.run(
-              'INSERT INTO notifications (user_id, actor_id, type, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)',
-              [followingId, followerId, 'follow_request']
-            );
-          } catch {
-            // Não bloqueia se notificação falhar
-          }
+          await createNotification(this.db, { userId: followingId, actorId: followerId, type: 'follow_request' });
         }
         return { success: true, status: 'requested' as const };
       }
@@ -60,14 +54,7 @@ export class SocialController {
         'INSERT INTO follows ("followerId", "followingId", "createdAt") VALUES (?, ?, CURRENT_TIMESTAMP)',
         [followerId, followingId]
       );
-      try {
-        await this.db.run(
-          'INSERT INTO notifications (user_id, actor_id, type, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)',
-          [followingId, followerId, 'follow']
-        );
-      } catch {
-        // Não bloqueia
-      }
+      await createNotification(this.db, { userId: followingId, actorId: followerId, type: 'follow' });
       return { success: true, status: 'following' as const };
     } catch (error: any) {
       if (
@@ -217,14 +204,7 @@ export class SocialController {
         [requesterId, targetUserId]
       );
 
-      try {
-        await this.db.run(
-          'INSERT INTO notifications (user_id, actor_id, type, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)',
-          [requesterId, targetUserId, 'follow_accepted']
-        );
-      } catch {
-        // Não bloqueia
-      }
+      await createNotification(this.db, { userId: requesterId, actorId: targetUserId, type: 'follow_accepted' });
 
       return { success: true };
     } catch (error) {
@@ -265,16 +245,8 @@ export class SocialController {
         'INSERT INTO review_likes ("userId", "reviewId", "createdAt") VALUES (?, ?, CURRENT_TIMESTAMP)',
         [userId, reviewId]
       );
-      try {
-        const review = await this.db.get('SELECT "userId" FROM reviews WHERE id = ?', [reviewId]);
-        if (review && review.userId !== userId) {
-          await this.db.run(
-            'INSERT INTO notifications (user_id, actor_id, type, reference_id, created_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)',
-            [review.userId, userId, 'like', reviewId]
-          );
-        }
-      } catch {
-        // Não bloqueia se notificação falhar
+      if (access.authorId !== userId) {
+        await createNotification(this.db, { userId: access.authorId, actorId: userId, type: 'like', referenceId: reviewId });
       }
       return { success: true };
     } catch (error: any) {

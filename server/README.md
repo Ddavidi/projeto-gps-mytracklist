@@ -80,6 +80,7 @@ Modelo completo em [`.env.example`](.env.example).
 | `PORT`, `NODE_ENV`, `APP_ENV` | Porta e ambiente (`APP_ENV` separa dev de produção) |
 | `FRONTEND_URL`, `ALLOWED_ORIGINS` | Links nos e-mails e origens liberadas no CORS |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI` | Spotify |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Notificações push (Web Push). Gere com `npx web-push generate-vapid-keys`; sem elas o push fica desligado |
 | `ADMIN_EMAILS` | E-mails (separados por vírgula) que viram admin automaticamente ao entrar |
 | `GOOGLE_CLIENT_ID` | Confere se o token do "Entrar com Google" é deste app |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Uploads |

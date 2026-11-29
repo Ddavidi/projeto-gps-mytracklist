@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import BookmarkRoundedIcon from '@mui/icons-material/BookmarkRounded';
+import PushToggle from './PushToggle';
 import {
   AppBar,
   Toolbar,
@@ -54,6 +56,48 @@ function VinylMark() {
       <circle cx="14" cy="14" r="3.2" fill="currentColor" />
     </Box>
   );
+}
+
+const ITEM_PATH = { album: '/album/', track: '/track/', artist: '/artist/' };
+
+/** Para onde a notificação leva. */
+function notificationLink(n) {
+  if (n.type === 'follow_request') return '/profile?tab=social';
+  if (n.type === 'listen_later_reminder') return '/profile?tab=listen-later';
+  if (n.type === 'friend_reviewed_saved' && n.data?.item_id) return `${ITEM_PATH[n.data.item_type] || '/album/'}${n.data.item_id}`;
+  return `/user/${n.actor_username}`;
+}
+
+/** Texto da notificação (nome em negrito). */
+function notificationText(n) {
+  const who = <Box component="span" fontWeight={700}>{n.actor_name || n.actor_username}</Box>;
+  switch (n.type) {
+    case 'like':
+      return <>{who} curtiu sua avaliação.</>;
+    case 'comment':
+      return <>{who} comentou na sua avaliação.</>;
+    case 'follow_request':
+      return <>{who} solicitou para te seguir.</>;
+    case 'follow_accepted':
+      return <>{who} aceitou sua solicitação para seguir.</>;
+    case 'friend_reviewed_saved':
+      return (
+        <>
+          {who} deu <b>{n.data?.rating}/10</b> para <b>{n.data?.item_name}</b>, que está no seu Ouvir Depois.
+        </>
+      );
+    case 'listen_later_reminder': {
+      const count = Number(n.data?.count || 1);
+      return (
+        <>
+          <b>{n.data?.item_name}</b>
+          {count > 1 ? ` e mais ${count - 1} estão` : ' está'} no seu Ouvir Depois há mais de um mês. Que tal ouvir hoje?
+        </>
+      );
+    }
+    default:
+      return <>{who} começou a te seguir.</>;
+  }
 }
 
 function Navbar({ externalSearchOpen, onExternalSearchClose }) {
@@ -541,6 +585,7 @@ function Navbar({ externalSearchOpen, onExternalSearchClose }) {
               <CloseIcon fontSize="small" />
             </IconButton>
           </Box>
+          <PushToggle />
           <Divider sx={{ mb: 2 }} />
           {notifications.length === 0 ? (
             <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
@@ -552,7 +597,7 @@ function Navbar({ externalSearchOpen, onExternalSearchClose }) {
                 <Box
                   key={notif.id}
                   component={Link}
-                  to={notif.type === 'follow_request' ? '/profile?tab=social' : `/user/${notif.actor_username}`}
+                  to={notificationLink(notif)}
                   onClick={() => setNotificationsOpen(false)}
                   sx={{
                     display: 'flex',
@@ -565,22 +610,17 @@ function Navbar({ externalSearchOpen, onExternalSearchClose }) {
                     '&:hover': { bgcolor: 'action.hover' },
                   }}
                 >
-                  <Avatar src={notif.actor_avatar} sx={{ width: 40, height: 40 }}>
-                    {notif.actor_username?.charAt(0).toUpperCase()}
-                  </Avatar>
+                  {notif.type === 'listen_later_reminder' ? (
+                    <Avatar sx={{ width: 40, height: 40, bgcolor: 'primary.main', color: 'primary.contrastText' }}>
+                      <BookmarkRoundedIcon fontSize="small" />
+                    </Avatar>
+                  ) : (
+                    <Avatar src={notif.actor_avatar} sx={{ width: 40, height: 40 }}>
+                      {notif.actor_username?.charAt(0).toUpperCase()}
+                    </Avatar>
+                  )}
                   <Box>
-                    <Typography variant="body2">
-                      <Box component="span" fontWeight={700}>{notif.actor_username}</Box>{' '}
-                      {notif.type === 'like'
-                        ? 'curtiu sua avaliação.'
-                        : notif.type === 'comment'
-                        ? 'comentou na sua avaliação.'
-                        : notif.type === 'follow_request'
-                        ? 'solicitou para te seguir.'
-                        : notif.type === 'follow_accepted'
-                        ? 'aceitou sua solicitação para seguir.'
-                        : 'começou a te seguir.'}
-                    </Typography>
+                    <Typography variant="body2">{notificationText(notif)}</Typography>
                     <Typography variant="caption" color="text.secondary">
                       {formatDateTime(notif.created_at)}
                     </Typography>

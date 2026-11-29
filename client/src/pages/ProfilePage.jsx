@@ -45,6 +45,11 @@ function ProfilePage() {
   const [listenLaterOpen, setListenLaterOpen] = useState(false);
   const [socialSubTab, setSocialSubTab] = useState('followers');
 
+  // Link do lembrete (/profile?tab=listen-later) abre direto o Ouvir Depois.
+  useEffect(() => {
+    if (searchParams.get('tab') === 'listen-later') setListenLaterOpen(true);
+  }, [searchParams]);
+
   const getInitialTab = useCallback(() => {
     const tab = searchParams.get('tab');
     if (tab === 'music') return 1;

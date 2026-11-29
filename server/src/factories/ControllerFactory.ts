@@ -285,6 +285,28 @@ export class ControllerFactory {
         )
       `);
 
+      // PostgreSQL schema — retenção: notificações push (Web Push), meta anual e lembretes
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS push_subscriptions (
+          id SERIAL PRIMARY KEY,
+          user_id INTEGER NOT NULL,
+          endpoint TEXT NOT NULL UNIQUE,
+          p256dh TEXT NOT NULL,
+          auth TEXT NOT NULL,
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        )
+      `);
+      try {
+        await database.exec(`
+          ALTER TABLE notifications ADD COLUMN IF NOT EXISTS data TEXT;
+          ALTER TABLE users ADD COLUMN IF NOT EXISTS yearly_goal INTEGER;
+          ALTER TABLE users ADD COLUMN IF NOT EXISTS last_listen_later_reminder_at BIGINT;
+        `);
+      } catch (e) {
+        console.log('Postgres migration info (retention columns):', e);
+      }
+
       // PostgreSQL schema — listas customizadas (estilo Musicboard/Letterboxd)
       await database.exec(`
         CREATE TABLE IF NOT EXISTS custom_lists (
@@ -576,6 +598,21 @@ export class ControllerFactory {
           FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
         );
       `);
+
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS push_subscriptions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL,
+          endpoint TEXT NOT NULL UNIQUE,
+          p256dh TEXT NOT NULL,
+          auth TEXT NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        );
+      `);
+      try { await database.exec('ALTER TABLE notifications ADD COLUMN data TEXT;'); } catch (e) { }
+      try { await database.exec('ALTER TABLE users ADD COLUMN yearly_goal INTEGER;'); } catch (e) { }
+      try { await database.exec('ALTER TABLE users ADD COLUMN last_listen_later_reminder_at INTEGER;'); } catch (e) { }
 
       await database.exec(`
         CREATE TABLE IF NOT EXISTS login_codes (

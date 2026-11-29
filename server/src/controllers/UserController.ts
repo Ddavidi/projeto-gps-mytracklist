@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { sendVerificationCodeEmail, sendPasswordResetEmail, sendLoginCodeEmail } from '../utils/email';
 import { isAdminEmail } from '../utils/admin';
+import { RetentionController } from './RetentionController';
 
 export class UserController {
   constructor(private db: IDatabase) {}
@@ -858,15 +859,26 @@ export class UserController {
 
   async getNotifications(userId: number) {
     try {
-      const notifications = await this.db.all(`
-        SELECT n.id, n.type, n.reference_id, n.is_read, n.created_at, 
-               u.username as actor_username, u.avatar_url as actor_avatar 
-        FROM notifications n 
-        JOIN users u ON n.actor_id = u.id 
-        WHERE n.user_id = ? 
+      // Ao abrir o app, cria o lembrete do Ouvir Depois se for a hora (no máximo 1 por semana).
+      try {
+        await new RetentionController(this.db).maybeRemindListenLater(userId);
+      } catch (err) {
+        console.error('Falha ao gerar lembrete:', err);
+      }
+      const rows = await this.db.all(`
+        SELECT n.id, n.type, n.reference_id, n.is_read, n.created_at, n.data,
+               u.username as actor_username, u.name as actor_name, u.avatar_url as actor_avatar
+        FROM notifications n
+        JOIN users u ON n.actor_id = u.id
+        WHERE n.user_id = ?
         ORDER BY n.created_at DESC LIMIT 50
       `, [userId]);
-      return { success: true, notifications: notifications || [] };
+      const notifications = (rows || []).map((n: any) => {
+        let data = null;
+        try { data = n.data ? JSON.parse(n.data) : null; } catch { data = null; }
+        return { ...n, data };
+      });
+      return { success: true, notifications };
     } catch (error) {
       console.error('Erro ao buscar notificações:', error);
       return { success: false, message: 'Falha ao buscar notificações.' };

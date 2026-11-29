@@ -20,6 +20,12 @@ services:
         generateValue: true
       - key: ADMIN_EMAILS
         sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
       - key: FRONTEND_URL
         sync: false
       - key: ALLOWED_ORIGINS
@@ -63,6 +69,12 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: ADMIN_EMAILS
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
         sync: false
       - key: FRONTEND_URL
         sync: false

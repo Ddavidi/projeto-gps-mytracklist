@@ -1,5 +1,7 @@
 import { IDatabase } from '../interfaces/IDatabase';
 import { checkReviewAccess } from '../utils/reviewAccess';
+import { createNotification } from '../services/NotificationService';
+import { RetentionController } from './RetentionController';
 
 type ItemType = 'track' | 'album' | 'artist';
 
@@ -123,6 +125,20 @@ export class ReviewController {
           visibility,
         ]
       );
+      // Avisa os seguidores que tinham este item no Ouvir Depois (não bloqueia a criação).
+      try {
+        await new RetentionController(this.db).notifyFollowersWhoSaved({
+          id: Number(result.lastInsertRowid),
+          userId,
+          itemType,
+          itemId,
+          itemName,
+          rating,
+          visibility,
+        });
+      } catch (err) {
+        console.error('Falha ao avisar seguidores:', err);
+      }
       return { success: true, reviewId: result.lastInsertRowid };
     } catch (error: any) {
       if (
@@ -405,13 +421,9 @@ export class ReviewController {
         [reviewId, userId, content.trim()]
       );
 
-      // Enviar notificação para o autor da review
-      const review = await this.db.get('SELECT "userId" FROM reviews WHERE id = ?', [reviewId]);
-      if (review && review.userId !== userId) {
-        await this.db.run(
-          'INSERT INTO notifications (user_id, actor_id, type, reference_id) VALUES (?, ?, ?, ?)',
-          [review.userId, userId, 'comment', reviewId]
-        );
+      // Notifica a autora da review (e manda push, se ela ativou)
+      if (access.authorId !== userId) {
+        await createNotification(this.db, { userId: access.authorId, actorId: userId, type: 'comment', referenceId: reviewId });
       }
 
       return { success: true, commentId: result.lastInsertRowid };

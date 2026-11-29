@@ -18,6 +18,8 @@ import { createFavoriteRouter } from './routes/favorites.routes';
 import { createListRouter } from './routes/lists.routes';
 import { createListenLaterRouter } from './routes/listenLater.routes';
 import { createPublicRouter } from './routes/public.routes';
+import { createPushRouter } from './routes/push.routes';
+import { RetentionController } from './controllers/RetentionController';
 import { createAdminRouter } from './routes/admin.routes';
 import { AdminController } from './controllers/AdminController';
 
@@ -145,6 +147,17 @@ async function startServer() {
     app.use('/api/v1/listen-later', createListenLaterRouter(listenLaterController));
     app.use('/api/v1/admin', createAdminRouter(adminController));
     app.use('/api/v1/public', createPublicRouter(reviewController));
+    app.use('/api/v1/push', createPushRouter(() => ControllerFactory.getDatabase()));
+
+    // Lembretes do Ouvir Depois para todo mundo, de 6 em 6 horas (enquanto o servidor estiver acordado).
+    const retention = new RetentionController(ControllerFactory.getDatabase());
+    const sweep = () =>
+      retention
+        .runListenLaterSweep()
+        .then((n) => n > 0 && console.log(`🔔 ${n} lembrete(s) do Ouvir Depois criados`))
+        .catch((err) => console.error('Falha na varredura de lembretes:', err));
+    setTimeout(sweep, 60 * 1000).unref();
+    setInterval(sweep, 6 * 60 * 60 * 1000).unref();
 
     // Error handler global para evitar queda do processo sem headers CORS
     app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

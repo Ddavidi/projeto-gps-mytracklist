@@ -1,6 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { UserController } from '../controllers/UserController';
 import { requireAuth } from '../middleware/auth';
+import { RetentionController } from '../controllers/RetentionController';
+import { ControllerFactory } from '../factories/ControllerFactory';
 
 export function createUserRouter(userController: UserController): Router {
   const router = Router();
@@ -86,6 +88,23 @@ export function createUserRouter(userController: UserController): Router {
     const result = await userController.getNotifications(req.user!.userId);
     if (result.success) res.json(result.notifications);
     else res.status(500).json({ error: result.message });
+  });
+
+  /**
+   * GET /users/me/progress?tz=-180
+   * Sequência de dias avaliando e meta do ano. tz = offset do fuso em minutos (Brasília = -180).
+   */
+  router.get('/me/progress', async (req: Request, res: Response) => {
+    const tz = req.query.tz !== undefined ? Number(req.query.tz) : -180;
+    const result = await new RetentionController(ControllerFactory.getDatabase()).getProgress(req.user!.userId, tz);
+    res.json(result);
+  });
+
+  /** PUT /users/me/goal  { target: number | null } */
+  router.put('/me/goal', async (req: Request, res: Response) => {
+    const result = await new RetentionController(ControllerFactory.getDatabase()).setYearlyGoal(req.user!.userId, req.body?.target);
+    if (result.success) res.json(result);
+    else res.status(400).json({ error: result.message });
   });
 
   router.put('/me/notifications/read', async (req: Request, res: Response) => {

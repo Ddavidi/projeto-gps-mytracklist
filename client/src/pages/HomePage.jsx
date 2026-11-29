@@ -24,6 +24,8 @@ import { useAuth } from '../context/AuthContext';
 import { getTrending, getMultipleAlbumDetails } from '../services/spotify';
 import api from '../services/api';
 
+import RetentionWidget from '../components/RetentionWidget';
+
 function HomePage() {
   const { user, isAuthenticated } = useAuth();
 
@@ -459,6 +461,9 @@ function HomePage() {
           </Button>
         </Box>
       </Box>
+
+      {/* Sequência de dias avaliando + meta do ano */}
+      <RetentionWidget />
 
       {/* Vitrine horizontal de lançamentos */}
       <TrendingGrid limit={8} />
