@@ -43,6 +43,7 @@ export default function ProfileListsAndBacklog({ userId, isOwner = false }) {
   const [listType, setListType] = useState('album'); // 'album' | 'track' | 'artist'
   const [isRanked, setIsRanked] = useState(true);
   const [isPublic, setIsPublic] = useState(true);
+  const [isCollaborative, setIsCollaborative] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -67,6 +68,7 @@ export default function ProfileListsAndBacklog({ userId, isOwner = false }) {
     setListType('album');
     setIsRanked(true);
     setIsPublic(true);
+    setIsCollaborative(false);
     setCreateOpen(true);
   };
 
@@ -99,6 +101,7 @@ export default function ProfileListsAndBacklog({ userId, isOwner = false }) {
           isRanked,
           isPublic,
           listType,
+          isCollaborative,
         });
       }
       setCreateOpen(false);
@@ -234,6 +237,15 @@ export default function ProfileListsAndBacklog({ userId, isOwner = false }) {
                       {!list.is_public && (
                         <Chip size="small" label="Privada" color="warning" variant="outlined" sx={{ height: 22, fontSize: '0.68rem' }} />
                       )}
+                      {list.is_collaborative && (
+                        <Chip
+                          size="small"
+                          label={list.role === 'collaborator' ? 'Você colabora' : 'Colaborativa'}
+                          color="secondary"
+                          variant="outlined"
+                          sx={{ height: 22, fontSize: '0.68rem' }}
+                        />
+                      )}
                     </Box>
 
                     <Typography variant="subtitle1" fontWeight={700} noWrap>
@@ -336,6 +348,12 @@ export default function ProfileListsAndBacklog({ userId, isOwner = false }) {
               control={<Switch checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} color="primary" />}
               label="Pública para a comunidade"
             />
+            {!editingListId && (
+              <FormControlLabel
+                control={<Switch checked={isCollaborative} onChange={(e) => setIsCollaborative(e.target.checked)} color="primary" />}
+                label="Colaborativa: convide amigos para montar e votar juntos"
+              />
+            )}
           </DialogContent>
           <DialogActions sx={{ px: 3, pb: 2.5 }}>
             <Button onClick={() => setCreateOpen(false)} color="inherit">Cancelar</Button>

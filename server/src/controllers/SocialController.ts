@@ -528,6 +528,81 @@ export class SocialController {
     }
   }
 
+  /**
+   * Sugestões de quem seguir: pessoas que avaliaram os mesmos itens com notas parecidas
+   * (mesma fórmula da compatibilidade: 100 - diferença média × 11). Só usa reviews públicas
+   * da outra pessoa, para não revelar notas privadas. Sem itens em comum suficientes,
+   * completa com os perfis mais seguidos.
+   */
+  async getFollowSuggestions(userId: number, limit: number = 8) {
+    try {
+      const safeLimit = Math.max(1, Math.min(20, Number(limit) || 8));
+      const exclude = `
+        u.id <> ?
+        AND u.id NOT IN (SELECT "followingId" FROM follows WHERE "followerId" = ?)
+        AND u.id NOT IN (SELECT target_id FROM follow_requests WHERE requester_id = ?)`;
+      const similar = await this.db.all(
+        `SELECT u.id, u.username, u.name, u.avatar_url,
+                COUNT(*) AS common_count,
+                AVG(ABS(r1.rating - r2.rating)) AS avg_diff
+         FROM reviews r1
+         JOIN reviews r2 ON r2.item_id = r1.item_id AND r2.item_type = r1.item_type AND r2."userId" <> r1."userId"
+         JOIN users u ON u.id = r2."userId"
+         WHERE r1."userId" = ?
+           AND COALESCE(r2.visibility, 'public') = 'public'
+           AND ${exclude}
+         GROUP BY u.id, u.username, u.name, u.avatar_url
+         HAVING COUNT(*) >= 2
+         ORDER BY AVG(ABS(r1.rating - r2.rating)) ASC, COUNT(*) DESC
+         LIMIT ?`,
+        [userId, userId, userId, userId, safeLimit * 3]
+      );
+      const scored = (similar || [])
+        .map((r: any) => ({
+          id: Number(r.id),
+          username: r.username,
+          name: r.name || '',
+          avatar_url: r.avatar_url || '',
+          common_count: Number(r.common_count),
+          score: Math.max(0, Math.min(100, Math.round(100 - Number(r.avg_diff) * 11))),
+          reason: 'taste' as const,
+        }))
+        .filter((r: any) => r.score >= 50)
+        .sort((a: any, b: any) => b.score - a.score || b.common_count - a.common_count)
+        .slice(0, safeLimit);
+
+      if (scored.length < safeLimit) {
+        const taken = scored.map((s: any) => s.id);
+        const popular = await this.db.all(
+          `SELECT u.id, u.username, u.name, u.avatar_url,
+                  (SELECT COUNT(*) FROM follows f WHERE f."followingId" = u.id) AS followers
+           FROM users u
+           WHERE ${exclude}
+           ORDER BY followers DESC, u.id DESC
+           LIMIT ?`,
+          [userId, userId, userId, safeLimit + taken.length]
+        );
+        for (const p of popular || []) {
+          if (scored.length >= safeLimit) break;
+          if (taken.includes(Number(p.id))) continue;
+          scored.push({
+            id: Number(p.id),
+            username: p.username,
+            name: p.name || '',
+            avatar_url: p.avatar_url || '',
+            common_count: 0,
+            score: null as any,
+            reason: 'popular' as any,
+          });
+        }
+      }
+      return { success: true, suggestions: scored };
+    } catch (error) {
+      console.error('Erro ao buscar sugestões:', error);
+      return { success: false, message: 'Falha ao buscar sugestões.' };
+    }
+  }
+
   // =====================
   // Close Friends (Melhores Amigos)
   // =====================

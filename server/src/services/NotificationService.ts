@@ -16,7 +16,8 @@ export type NotificationType =
   | 'like'
   | 'comment'
   | 'friend_reviewed_saved'
-  | 'listen_later_reminder';
+  | 'listen_later_reminder'
+  | 'list_invite';
 
 export interface NewNotification {
   userId: number;
@@ -87,6 +88,12 @@ export function describeNotification(type: string, actorName: string, data: any 
         title: `${who} avaliou algo que você salvou`,
         body: `${who} deu ${data.rating}/10 para ${data.item_name}, que está no seu Ouvir Depois.`,
         url: data.item_type && data.item_id ? `${ITEM_PATH[data.item_type] || '/album/'}${data.item_id}` : '/',
+      };
+    case 'list_invite':
+      return {
+        title: 'Convite para uma lista',
+        body: `${who} te convidou para montar a lista "${data.list_title || ''}".`,
+        url: referenceId ? `/lists/${referenceId}` : '/',
       };
     case 'listen_later_reminder':
       return {

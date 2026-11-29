@@ -64,6 +64,7 @@ const ITEM_PATH = { album: '/album/', track: '/track/', artist: '/artist/' };
 function notificationLink(n) {
   if (n.type === 'follow_request') return '/profile?tab=social';
   if (n.type === 'listen_later_reminder') return '/profile?tab=listen-later';
+  if (n.type === 'list_invite' && n.reference_id) return `/lists/${n.reference_id}`;
   if (n.type === 'friend_reviewed_saved' && n.data?.item_id) return `${ITEM_PATH[n.data.item_type] || '/album/'}${n.data.item_id}`;
   return `/user/${n.actor_username}`;
 }
@@ -84,6 +85,12 @@ function notificationText(n) {
       return (
         <>
           {who} deu <b>{n.data?.rating}/10</b> para <b>{n.data?.item_name}</b>, que está no seu Ouvir Depois.
+        </>
+      );
+    case 'list_invite':
+      return (
+        <>
+          {who} te convidou para montar a lista <b>{n.data?.list_title}</b>.
         </>
       );
     case 'listen_later_reminder': {

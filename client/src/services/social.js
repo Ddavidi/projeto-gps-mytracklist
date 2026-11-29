@@ -157,3 +157,9 @@ export const removeCloseFriend = async (friendId) => {
   const response = await api.delete(`/social/close-friends/${friendId}`);
   return response.data;
 };
+
+/** Quem seguir: gosto parecido primeiro, depois perfis populares. */
+export const getFollowSuggestions = async (limit = 8) => {
+  const res = await api.get(`/social/suggestions?limit=${limit}`);
+  return res.data || [];
+};

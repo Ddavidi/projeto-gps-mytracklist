@@ -185,6 +185,16 @@ export function createSocialRouter(socialController: SocialController): Router {
     }
   });
 
+  /**
+   * GET /social/suggestions
+   * Quem seguir: gosto parecido primeiro, depois perfis populares.
+   */
+  router.get('/suggestions', requireAuth, async (req: Request, res: Response) => {
+    const result = await socialController.getFollowSuggestions(req.user!.userId, Number(req.query.limit) || 8);
+    if (result.success) res.json(result.suggestions);
+    else res.status(500).json({ error: result.message });
+  });
+
   // =====================
   // Feed
   // =====================

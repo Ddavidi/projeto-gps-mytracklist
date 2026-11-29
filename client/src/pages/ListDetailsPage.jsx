@@ -33,7 +33,10 @@ import SearchIcon from '@mui/icons-material/Search';
 import AddIcon from '@mui/icons-material/Add';
 import IosShareIcon from '@mui/icons-material/IosShare';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import { getListById, updateList, addItemToList, removeItemFromList, reorderListItems, toggleLikeList, exportPlaylistToSpotify } from '../services/lists';
+import { getListById, updateList, addItemToList, removeItemFromList, reorderListItems, toggleLikeList, exportPlaylistToSpotify, voteListItem } from '../services/lists';
+import ListCollaborators from '../components/ListCollaborators';
+import ThumbUpAltOutlinedIcon from '@mui/icons-material/ThumbUpAltOutlined';
+import ThumbUpAltIcon from '@mui/icons-material/ThumbUpAlt';
 import { searchMulti } from '../services/spotify';
 import { useAuth } from '../context/AuthContext';
 
@@ -176,7 +179,7 @@ export default function ListDetailsPage() {
   const [dragState, setDragState] = useState({ draggedIdx: null, overIdx: null });
 
   const handleDragStart = (e, idx) => {
-    if (!isOwner) return;
+    if (!canReorder) return;
     setDragState({ draggedIdx: idx, overIdx: idx });
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', String(idx));
@@ -184,7 +187,7 @@ export default function ListDetailsPage() {
 
   const handleDragOver = (e, idx) => {
     e.preventDefault();
-    if (!isOwner || dragState.draggedIdx === null) return;
+    if (!canReorder || dragState.draggedIdx === null) return;
     if (dragState.overIdx !== idx) {
       setDragState((prev) => ({ ...prev, overIdx: idx }));
     }
@@ -194,7 +197,7 @@ export default function ListDetailsPage() {
     const { draggedIdx, overIdx } = dragState;
     setDragState({ draggedIdx: null, overIdx: null });
 
-    if (!isOwner || draggedIdx === null || overIdx === null || draggedIdx === overIdx || !list?.items) {
+    if (!canReorder || draggedIdx === null || overIdx === null || draggedIdx === overIdx || !list?.items) {
       return;
     }
 
@@ -207,6 +210,18 @@ export default function ListDetailsPage() {
     try {
       const payload = newItems.map((it, idx) => ({ id: it.id, position: idx + 1 }));
       await reorderListItems(list.id, payload);
+    } catch {
+      loadList();
+    }
+  };
+
+  const handleVote = async (itemRowId) => {
+    try {
+      const res = await voteListItem(list.id, itemRowId);
+      setList((prev) => ({
+        ...prev,
+        items: prev.items.map((it) => (it.id === itemRowId ? { ...it, voted_by_me: res.voted, votes_count: res.votes_count } : it)),
+      }));
     } catch {
       loadList();
     }
@@ -231,6 +246,10 @@ export default function ListDetailsPage() {
   }
 
   const isOwner = uid && list.user_id === uid;
+  // Dona ou colaborador (lista colaborativa) editam os itens; título e privacidade só a dona.
+  const canEdit = Boolean(list.can_edit ?? isOwner);
+  // Colaborativa sem ranking: a ordem vem dos votos, então não dá para arrastar.
+  const canReorder = canEdit && !(list.is_collaborative && !list.is_ranked);
 
   return (
     <Container maxWidth="md" sx={{ py: { xs: 3, md: 5 } }} className="mtl-reveal">
@@ -281,6 +300,7 @@ export default function ListDetailsPage() {
               />
               {list.is_ranked && <Chip size="small" label="Ranqueada" variant="outlined" />}
               {!list.is_public && <Chip size="small" label="Privada" variant="outlined" />}
+              {list.is_collaborative && <Chip size="small" label="Colaborativa" color="secondary" variant="outlined" />}
             </Box>
             <Typography variant="h3" sx={{ fontSize: { xs: '1.8rem', sm: '2.3rem' }, mb: 1 }}>
               {list.title}
@@ -300,6 +320,11 @@ export default function ListDetailsPage() {
               </Avatar>
               <Typography variant="body2" fontWeight={600}>@{list.author_username}</Typography>
             </Box>
+            <ListCollaborators
+              list={list}
+              currentUserId={uid}
+              onChange={(what) => (what === 'left' ? navigate('/profile?tab=lists') : loadList())}
+            />
           </Box>
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
@@ -339,8 +364,8 @@ export default function ListDetailsPage() {
           </Box>
         </Box>
 
-        {/* Adicionar itens diretamente (se dono) */}
-        {isOwner && (
+        {/* Adicionar itens (dona ou colaboradores) */}
+        {canEdit && (
           <Box sx={{ mt: 3.5, pt: 3, borderTop: '1px solid', borderColor: 'divider' }}>
             <Typography variant="subtitle2" fontWeight={700} gutterBottom>
               Adicionar {list.list_type === 'track' || list.list_type === 'playlist' ? 'música' : list.list_type === 'artist' ? 'artista' : 'álbum'} à {list.list_type === 'playlist' ? 'playlist' : 'lista'}
@@ -416,7 +441,7 @@ export default function ListDetailsPage() {
               <React.Fragment key={item.id}>
                 {idx > 0 && <Divider />}
                 <Box
-                  draggable={isOwner}
+                  draggable={canReorder}
                   onDragStart={(e) => handleDragStart(e, idx)}
                   onDragOver={(e) => handleDragOver(e, idx)}
                   onDragEnd={handleDragEnd}
@@ -433,7 +458,7 @@ export default function ListDetailsPage() {
                     borderLeftColor: isOver ? 'primary.main' : 'transparent',
                     opacity: isDragging ? 0.4 : 1,
                     transition: 'all 0.15s ease',
-                    cursor: isOwner ? 'grab' : 'default',
+                    cursor: canReorder ? 'grab' : 'default',
                     '&:hover': { bgcolor: isOver ? (theme) => alpha(theme.palette.primary.main, 0.15) : 'action.hover' },
                   }}
                 >
@@ -468,25 +493,45 @@ export default function ListDetailsPage() {
                     </Typography>
                     <Typography variant="caption" color="text.secondary" noWrap display="block">
                       {item.item_artist || (item.item_type === 'album' ? 'Álbum' : 'Música')}
+                      {list.is_collaborative && (item.added_by_name || item.added_by_username)
+                        ? ` · por ${item.added_by_name || item.added_by_username}`
+                        : ''}
                     </Typography>
                   </Box>
 
-                  {isOwner && (
+                  {list.is_collaborative && (
+                    <Button
+                      size="small"
+                      variant={item.voted_by_me ? 'contained' : 'outlined'}
+                      color={item.voted_by_me ? 'primary' : 'inherit'}
+                      onClick={() => canEdit && handleVote(item.id)}
+                      disabled={!canEdit}
+                      startIcon={item.voted_by_me ? <ThumbUpAltIcon fontSize="small" /> : <ThumbUpAltOutlinedIcon fontSize="small" />}
+                      aria-label={item.voted_by_me ? 'Tirar voto' : 'Votar'}
+                      sx={{ minWidth: 0, px: 1.25, borderRadius: 2 }}
+                    >
+                      <Box component="span" className="mtl-mono">{item.votes_count || 0}</Box>
+                    </Button>
+                  )}
+
+                  {canEdit && (
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                      <Box
-                        sx={{
-                          color: 'text.secondary',
-                          display: 'flex',
-                          alignItems: 'center',
-                          p: 0.5,
-                          borderRadius: 1,
-                          cursor: 'grab',
-                          '&:hover': { color: 'text.primary' },
-                        }}
-                        title="Arraste para reordenar"
-                      >
-                        <DragIndicatorIcon fontSize="small" />
-                      </Box>
+                      {canReorder && (
+                        <Box
+                          sx={{
+                            color: 'text.secondary',
+                            display: 'flex',
+                            alignItems: 'center',
+                            p: 0.5,
+                            borderRadius: 1,
+                            cursor: 'grab',
+                            '&:hover': { color: 'text.primary' },
+                          }}
+                          title="Arraste para reordenar"
+                        >
+                          <DragIndicatorIcon fontSize="small" />
+                        </Box>
+                      )}
                       <IconButton size="small" color="error" onClick={() => handleRemoveItem(item.id)} aria-label="Remover item">
                         <DeleteOutlineIcon fontSize="small" />
                       </IconButton>

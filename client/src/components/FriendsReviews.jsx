@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import FriendsScoreBanner from './FriendsScoreBanner';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getFriendsReviews } from '../services/social';
@@ -59,6 +60,7 @@ function FriendsReviews({ itemType, itemId }) {
 
   return (
     <Box sx={{ mt: 2, mb: 3 }}>
+      {isAuthenticated && <FriendsScoreBanner reviews={friendsReviews} onShowFriends={() => setScope('friends')} />}
       {/* Filtro Comunidade vs Amigos */}
       <Box
         sx={{

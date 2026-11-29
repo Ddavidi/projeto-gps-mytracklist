@@ -405,6 +405,38 @@ export class ControllerFactory {
         )
       `);
 
+      // PostgreSQL schema — listas colaborativas (colaboradores + votos do grupo)
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS custom_list_collaborators (
+          id SERIAL PRIMARY KEY,
+          list_id INTEGER NOT NULL,
+          user_id INTEGER NOT NULL,
+          added_at TIMESTAMPTZ DEFAULT NOW(),
+          UNIQUE (list_id, user_id),
+          FOREIGN KEY (list_id) REFERENCES custom_lists (id) ON DELETE CASCADE,
+          FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        )
+      `);
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS custom_list_item_votes (
+          id SERIAL PRIMARY KEY,
+          item_row_id INTEGER NOT NULL,
+          user_id INTEGER NOT NULL,
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          UNIQUE (item_row_id, user_id),
+          FOREIGN KEY (item_row_id) REFERENCES custom_list_items (id) ON DELETE CASCADE,
+          FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        )
+      `);
+      try {
+        await database.exec(`
+          ALTER TABLE custom_lists ADD COLUMN IF NOT EXISTS is_collaborative BOOLEAN DEFAULT FALSE;
+          ALTER TABLE custom_list_items ADD COLUMN IF NOT EXISTS added_by INTEGER;
+        `);
+      } catch (e) {
+        console.log('Postgres migration info (collaborative lists):', e);
+      }
+
       // Username e e-mail únicos sem diferenciar maiúsculas/minúsculas ("Manga" == "manga")
       try {
         await database.exec(`CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower_unique ON users (LOWER(username))`);

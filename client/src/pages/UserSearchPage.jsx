@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import FollowSuggestions from '../components/FollowSuggestions';
 import { Link } from 'react-router-dom';
 import { searchUsers } from '../services/userService';
 import {
@@ -57,6 +58,8 @@ function UserSearchPage() {
         <Typography variant="body1" color="text.secondary" paragraph>
           Pesquise por nome de utilizador para ver os seus perfis e avaliações.
         </Typography>
+
+        <FollowSuggestions limit={6} title="Sugestões para você" />
 
         <Box sx={{ mb: 4 }}>
           <TextField

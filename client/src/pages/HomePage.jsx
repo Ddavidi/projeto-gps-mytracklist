@@ -25,6 +25,7 @@ import { getTrending, getMultipleAlbumDetails } from '../services/spotify';
 import api from '../services/api';
 
 import RetentionWidget from '../components/RetentionWidget';
+import FollowSuggestions from '../components/FollowSuggestions';
 
 function HomePage() {
   const { user, isAuthenticated } = useAuth();
@@ -479,6 +480,7 @@ function HomePage() {
 
         <Grid size={{ xs: 12, md: 4 }}>
           <Box sx={{ position: { md: 'sticky' }, top: 88 }}>
+            <FollowSuggestions limit={4} />
             <TopRatedPanel />
           </Box>
         </Grid>

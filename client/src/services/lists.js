@@ -15,13 +15,13 @@ export const getListById = async (listId) => {
   return res.data;
 };
 
-export const createList = async ({ title, description, isRanked = true, isPublic = true, listType = 'album' }) => {
-  const res = await api.post('/lists', { title, description, isRanked, isPublic, listType });
+export const createList = async ({ title, description, isRanked = true, isPublic = true, listType = 'album', isCollaborative = false }) => {
+  const res = await api.post('/lists', { title, description, isRanked, isPublic, listType, isCollaborative });
   return res.data;
 };
 
-export const updateList = async (listId, { title, description, isRanked, isPublic }) => {
-  const res = await api.put(`/lists/${listId}`, { title, description, isRanked, isPublic });
+export const updateList = async (listId, { title, description, isRanked, isPublic, isCollaborative }) => {
+  const res = await api.put(`/lists/${listId}`, { title, description, isRanked, isPublic, isCollaborative });
   return res.data;
 };
 
@@ -65,3 +65,19 @@ export const toggleLikeList = async (listId) => {
   return res.data;
 };
 
+
+/** Listas colaborativas: a dona convida; quem participa adiciona itens e vota. */
+export const addListCollaborator = async (listId, userId) => {
+  const res = await api.post(`/lists/${listId}/collaborators`, { userId });
+  return res.data;
+};
+
+export const removeListCollaborator = async (listId, userId) => {
+  const res = await api.delete(`/lists/${listId}/collaborators/${userId}`);
+  return res.data;
+};
+
+export const voteListItem = async (listId, itemRowId) => {
+  const res = await api.post(`/lists/${listId}/items/${itemRowId}/vote`);
+  return res.data;
+};

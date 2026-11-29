@@ -49,26 +49,28 @@ export function createListRouter(listController: ListController): Router {
   router.use(requireAuth);
 
   router.post('/', async (req: Request, res: Response) => {
-    const { title, description, isRanked, isPublic, listType } = req.body;
+    const { title, description, isRanked, isPublic, listType, isCollaborative } = req.body;
     const result = await listController.createList(
       req.user!.userId,
       title || '',
       description || '',
       isRanked !== false,
       isPublic !== false,
-      listType || 'album'
+      listType || 'album',
+      isCollaborative === true
     );
     if (result.success) res.status(201).json(result);
     else res.status(400).json({ error: result.message });
   });
 
   router.put('/:id', async (req: Request, res: Response) => {
-    const { title, description, isRanked, isPublic } = req.body;
+    const { title, description, isRanked, isPublic, isCollaborative } = req.body;
     const result = await listController.updateList(Number(req.params.id), req.user!.userId, {
       title,
       description,
       isRanked,
       isPublic,
+      isCollaborative,
     });
     if (result.success) res.json({ success: true });
     else res.status(400).json({ error: result.message });
@@ -128,6 +130,25 @@ export function createListRouter(listController: ListController): Router {
     const result = await listController.reorderItems(Number(req.params.id), req.user!.userId, items);
     if (result.success) res.json({ success: true });
     else res.status(400).json({ error: result.message });
+  });
+
+  // Listas colaborativas
+  router.post('/:id/collaborators', async (req: Request, res: Response) => {
+    const result = await listController.addCollaborator(Number(req.params.id), req.user!.userId, Number(req.body?.userId));
+    if (result.success) res.status(201).json(result);
+    else res.status((result as any).status || 400).json({ error: result.message });
+  });
+
+  router.delete('/:id/collaborators/:userId', async (req: Request, res: Response) => {
+    const result = await listController.removeCollaborator(Number(req.params.id), req.user!.userId, Number(req.params.userId));
+    if (result.success) res.json(result);
+    else res.status((result as any).status || 400).json({ error: result.message });
+  });
+
+  router.post('/:id/items/:itemRowId/vote', async (req: Request, res: Response) => {
+    const result = await listController.toggleItemVote(Number(req.params.id), Number(req.params.itemRowId), req.user!.userId);
+    if (result.success) res.json(result);
+    else res.status((result as any).status || 400).json({ error: result.message });
   });
 
   router.post('/:id/like', async (req: Request, res: Response) => {
