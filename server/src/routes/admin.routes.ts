@@ -45,5 +45,19 @@ export function createAdminRouter(adminController: AdminController): Router {
     else res.status(400).json({ error: result.message });
   });
 
+  router.get('/feedback', async (_req: Request, res: Response) => {
+    const result = await adminController.getFeedback();
+    if (result.success) res.json({ feedback: result.feedback });
+    else res.status(500).json({ error: result.message });
+  });
+
+  router.put('/feedback/:id/resolve', async (req: Request, res: Response) => {
+    const id = Number(req.params.id);
+    if (isNaN(id)) return res.status(400).json({ error: 'ID inválido.' });
+    const result = await adminController.resolveFeedback(id);
+    if (result.success) res.json({ success: true });
+    else res.status(400).json({ error: result.message });
+  });
+
   return router;
 }

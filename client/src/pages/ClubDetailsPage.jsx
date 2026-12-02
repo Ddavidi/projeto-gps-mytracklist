@@ -1,0 +1,544 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  Container,
+  Box,
+  Typography,
+  Paper,
+  Grid,
+  Button,
+  Chip,
+  Avatar,
+  CircularProgress,
+  Alert,
+  TextField,
+  Divider,
+  List,
+  ListItem,
+  ListItemAvatar,
+  ListItemText,
+  ListItemButton,
+  IconButton,
+  alpha,
+} from '@mui/material';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import CasinoRoundedIcon from '@mui/icons-material/CasinoRounded';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import StarIcon from '@mui/icons-material/Star';
+import SearchIcon from '@mui/icons-material/Search';
+import PersonAddAlt1OutlinedIcon from '@mui/icons-material/PersonAddAlt1Outlined';
+import AlbumIcon from '@mui/icons-material/Album';
+import {
+  getClubDetails,
+  addClubMember,
+  leaveClub,
+  submitClubPick,
+  advanceClubRound,
+} from '../services/clubs';
+import { searchMulti } from '../services/spotify';
+import { getRatingColor } from '../utils/ratingColor';
+import { formatDate } from '../utils/date';
+import { hapticSuccess } from '../utils/haptics';
+
+const MODE_INFO = {
+  random_album: { label: 'Álbum Aleatório', hint: 'Toda semana o sistema sorteia um álbum inédito do Spotify para o grupo.' },
+  rotation: { label: 'Ordem de Relógio', hint: 'Cada semana é a vez de um membro. Escolha seu álbum antes da sua vez para não ser pulado!' },
+  secret_draw: { label: 'Sorteio Secreto', hint: 'Todos escolhem um álbum em segredo. Ninguém vê a escolha dos outros até o sorteio!' },
+};
+
+export default function ClubDetailsPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+  const [busyAdvance, setBusyAdvance] = useState(false);
+
+  // Busca de álbum para escolha do membro
+  const [albumQuery, setAlbumQuery] = useState('');
+  const [albumResults, setAlbumResults] = useState([]);
+  const [searchingAlbum, setSearchingAlbum] = useState(false);
+  const [savingPick, setSavingPick] = useState(false);
+
+  // Convite por @username
+  const [inviteUsername, setInviteUsername] = useState('');
+  const [inviting, setInviting] = useState(false);
+
+  const loadDetails = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError('');
+      const res = await getClubDetails(id);
+      setData(res);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Não foi possível carregar o clube.');
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    loadDetails();
+  }, [loadDetails]);
+
+  const handleCopyCode = () => {
+    if (!data?.club?.invite_code) return;
+    navigator.clipboard?.writeText(data.club.invite_code).catch(() => {});
+    setInfo(`Código ${data.club.invite_code} copiado! Envie para seus amigos entrarem.`);
+  };
+
+  const handleSearchAlbum = async (e) => {
+    e.preventDefault();
+    if (!albumQuery.trim()) return;
+    setSearchingAlbum(true);
+    setError('');
+    try {
+      const res = await searchMulti(albumQuery.trim());
+      setAlbumResults((res.albums || []).slice(0, 6));
+    } catch {
+      setError('Falha ao pesquisar álbuns no Spotify.');
+    } finally {
+      setSearchingAlbum(false);
+    }
+  };
+
+  const handleSelectPick = async (album) => {
+    setSavingPick(true);
+    setError('');
+    setInfo('');
+    try {
+      await submitClubPick(id, {
+        albumId: album.id,
+        albumName: album.name,
+        albumArtist: album.artist || '',
+        albumImageUrl: album.imageUrl || '',
+      });
+      hapticSuccess();
+      setAlbumQuery('');
+      setAlbumResults([]);
+      setInfo(
+        data?.club?.mode === 'secret_draw'
+          ? `"${album.name}" salvo em segredo! Os outros membros só verão que você já escolheu.`
+          : `"${album.name}" salvo na sua fila para quando chegar sua vez!`
+      );
+      await loadDetails();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Não foi possível salvar este álbum.');
+    } finally {
+      setSavingPick(false);
+    }
+  };
+
+  const handleAdvanceRound = async () => {
+    setBusyAdvance(true);
+    setError('');
+    setInfo('');
+    try {
+      const res = await advanceClubRound(id);
+      hapticSuccess();
+      const skippedMsg =
+        res.skippedUsernames?.length > 0
+          ? ` (pulou ${res.skippedUsernames.map((u) => `@${u}`).join(', ')} por não ter escolhido a tempo)`
+          : '';
+      setInfo(`Semana #${res.weekNumber} iniciada com "${res.album?.albumName}"!${skippedMsg}`);
+      await loadDetails();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Não foi possível iniciar a próxima semana.');
+    } finally {
+      setBusyAdvance(false);
+    }
+  };
+
+  const handleInviteMember = async (e) => {
+    e.preventDefault();
+    if (!inviteUsername.trim()) return;
+    setInviting(true);
+    setError('');
+    setInfo('');
+    try {
+      await addClubMember(id, inviteUsername.replace(/^@/, '').trim());
+      setInviteUsername('');
+      setInfo('Amigo adicionado ao clube!');
+      await loadDetails();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Não foi possível adicionar este usuário.');
+    } finally {
+      setInviting(false);
+    }
+  };
+
+  const handleLeave = async () => {
+    if (!window.confirm('Deseja sair deste Clube do Álbum?')) return;
+    try {
+      await leaveClub(id);
+      navigate('/clubs');
+    } catch {
+      setError('Falha ao sair do clube.');
+    }
+  };
+
+  if (loading) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', py: 10 }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (!data?.club) {
+    return (
+      <Container maxWidth="md" sx={{ py: 5 }}>
+        <Alert severity="error" sx={{ mb: 2 }}>{error || 'Clube não encontrado.'}</Alert>
+        <Button component={Link} to="/clubs" startIcon={<ArrowBackIcon />}>Voltar aos clubes</Button>
+      </Container>
+    );
+  }
+
+  const { club, members, myPick, currentRound, history } = data;
+  const modeMeta = MODE_INFO[club.mode] || MODE_INFO.rotation;
+  const readyCount = members.filter((m) => m.has_pick).length;
+
+  return (
+    <Container maxWidth="lg" sx={{ py: { xs: 2.5, md: 5 } }} className="mtl-reveal">
+      <Button component={Link} to="/clubs" startIcon={<ArrowBackIcon />} sx={{ mb: 2, textTransform: 'none' }}>
+        Todos os clubes
+      </Button>
+
+      {/* Cabeçalho do Clube */}
+      <Paper sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, mb: 3 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: { xs: 'flex-start', md: 'center' }, flexDirection: { xs: 'column', md: 'row' }, gap: 2 }}>
+          <Box>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 0.75 }}>
+              <Chip size="small" color="primary" label={modeMeta.label} sx={{ fontWeight: 700 }} />
+              <Chip
+                size="small"
+                variant="outlined"
+                label={`Código: ${club.invite_code}`}
+                onClick={handleCopyCode}
+                deleteIcon={<ContentCopyIcon fontSize="small" />}
+                onDelete={handleCopyCode}
+                className="mtl-mono"
+              />
+            </Box>
+            <Typography variant="h4" fontWeight={800}>
+              {club.name}
+            </Typography>
+            {club.description && (
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                {club.description}
+              </Typography>
+            )}
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+              {modeMeta.hint}
+            </Typography>
+          </Box>
+
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+            <Button
+              variant="contained"
+              startIcon={<CasinoRoundedIcon />}
+              onClick={handleAdvanceRound}
+              disabled={busyAdvance}
+              sx={{ borderRadius: 2.5, fontWeight: 700, textTransform: 'none' }}
+            >
+              {busyAdvance
+                ? 'Sorteando...'
+                : currentRound
+                  ? 'Iniciar próxima semana'
+                  : 'Iniciar semana #1'}
+            </Button>
+            <Button variant="outlined" color="error" size="small" onClick={handleLeave} sx={{ borderRadius: 2.5, textTransform: 'none' }}>
+              Sair
+            </Button>
+          </Box>
+        </Box>
+      </Paper>
+
+      {error && <Alert severity="error" sx={{ mb: 2.5 }}>{error}</Alert>}
+      {info && <Alert severity="success" sx={{ mb: 2.5 }}>{info}</Alert>}
+
+      <Grid container spacing={3}>
+        {/* Coluna Principal: Álbum da Semana + Comparativo */}
+        <Grid size={{ xs: 12, md: 7 }}>
+          <Paper sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, mb: 3 }}>
+            {currentRound ? (
+              <>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 2 }}>
+                  <Typography variant="overline" fontWeight={800} color="primary">
+                    ÁLBUM DA SEMANA #{currentRound.week_number}
+                  </Typography>
+                  {currentRound.is_expired ? (
+                    <Chip size="small" color="warning" label="Semana encerrada — pronta para sortear" />
+                  ) : (
+                    <Chip size="small" variant="outlined" label={`Até ${formatDate(new Date(currentRound.ends_at))}`} />
+                  )}
+                </Box>
+
+                <Box sx={{ display: 'flex', gap: 2.5, flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'center', sm: 'flex-start' }, mb: 3 }}>
+                  <Avatar
+                    variant="rounded"
+                    src={currentRound.album_image_url}
+                    alt={currentRound.album_name}
+                    sx={{ width: 140, height: 140, borderRadius: 3, boxShadow: 3 }}
+                  >
+                    <AlbumIcon sx={{ fontSize: 48 }} />
+                  </Avatar>
+
+                  <Box sx={{ flex: 1, textAlign: { xs: 'center', sm: 'left' } }}>
+                    <Typography variant="h5" fontWeight={800} gutterBottom>
+                      {currentRound.album_name}
+                    </Typography>
+                    <Typography variant="subtitle1" color="text.secondary" gutterBottom>
+                      {currentRound.album_artist}
+                    </Typography>
+
+                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: { xs: 'center', sm: 'flex-start' }, my: 1.5 }}>
+                      {currentRound.picked_by_username ? (
+                        <Chip size="small" label={`Escolhido por @${currentRound.picked_by_username}`} variant="outlined" />
+                      ) : (
+                        <Chip size="small" label="Sorteio Aleatório" variant="outlined" />
+                      )}
+                      {currentRound.average_rating !== null && (
+                        <Chip
+                          size="small"
+                          icon={<StarIcon sx={{ fontSize: 15, color: `${getRatingColor(currentRound.average_rating)} !important` }} />}
+                          label={`Média do clube: ${currentRound.average_rating}/10`}
+                          sx={{ fontWeight: 800, color: getRatingColor(currentRound.average_rating) }}
+                        />
+                      )}
+                    </Box>
+
+                    <Button
+                      component={Link}
+                      to={`/album/${currentRound.album_id}`}
+                      variant="contained"
+                      sx={{ mt: 1, borderRadius: 2.5, fontWeight: 700, textTransform: 'none' }}
+                    >
+                      Ouvir e avaliar este álbum
+                    </Button>
+                  </Box>
+                </Box>
+
+                <Divider sx={{ my: 2.5 }} />
+
+                <Typography variant="subtitle1" fontWeight={800} sx={{ mb: 1.5 }}>
+                  Notas do grupo ({currentRound.member_reviews?.length || 0}/{members.length})
+                </Typography>
+                {currentRound.member_reviews?.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary">
+                    Ninguém do clube avaliou este álbum ainda. Seja o primeiro!
+                  </Typography>
+                ) : (
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                    {currentRound.member_reviews.map((rev) => {
+                      const c = getRatingColor(rev.rating);
+                      return (
+                        <Paper
+                          key={rev.id}
+                          elevation={0}
+                          sx={{
+                            p: 1.75,
+                            borderRadius: 2.5,
+                            border: '1px solid',
+                            borderColor: 'divider',
+                            bgcolor: (theme) => alpha(theme.palette.text.primary, 0.02),
+                          }}
+                        >
+                          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: rev.review_text ? 1 : 0 }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
+                              <Avatar component={Link} to={`/user/${rev.username}`} src={rev.avatar_url} sx={{ width: 32, height: 32 }}>
+                                {rev.username?.charAt(0).toUpperCase()}
+                              </Avatar>
+                              <Typography component={Link} to={`/user/${rev.username}`} variant="subtitle2" fontWeight={700} sx={{ color: 'text.primary', textDecoration: 'none' }}>
+                                @{rev.username}
+                              </Typography>
+                            </Box>
+                            <Chip
+                              size="small"
+                              label={`${rev.rating}/10`}
+                              className="mtl-mono"
+                              sx={{ fontWeight: 800, color: c, bgcolor: alpha(c, 0.14), border: '1px solid', borderColor: alpha(c, 0.4) }}
+                            />
+                          </Box>
+                          {rev.review_text && (
+                            <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-line' }}>
+                              {rev.review_text}
+                            </Typography>
+                          )}
+                        </Paper>
+                      );
+                    })}
+                  </Box>
+                )}
+              </>
+            ) : (
+              <Box sx={{ textAlign: 'center', py: 4 }}>
+                <AlbumIcon sx={{ fontSize: 52, color: 'text.disabled', mb: 1 }} />
+                <Typography variant="h6" fontWeight={800} gutterBottom>
+                  Pronto para a Semana #1!
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  {club.mode === 'random_album'
+                    ? 'Clique em "Iniciar semana #1" para sortear o primeiro álbum aleatório.'
+                    : club.mode === 'secret_draw'
+                      ? `Todos os membros precisam escolher seu álbum secreto (${readyCount}/${members.length} prontos) antes de sortear.`
+                      : 'Escolha seu álbum ao lado e clique em "Iniciar semana #1"!'}
+                </Typography>
+              </Box>
+            )}
+          </Paper>
+
+          {/* Histórico das Semanas Anteriores */}
+          {history.length > 0 && (
+            <Paper sx={{ p: 3, borderRadius: 4 }}>
+              <Typography variant="h6" fontWeight={800} sx={{ mb: 2 }}>
+                Semanas anteriores ({history.length})
+              </Typography>
+              <List disablePadding>
+                {history.map((h) => (
+                  <ListItemButton key={h.id} component={Link} to={`/album/${h.album_id}`} sx={{ borderRadius: 2 }}>
+                    <ListItemAvatar>
+                      <Avatar variant="rounded" src={h.album_image_url} />
+                    </ListItemAvatar>
+                    <ListItemText
+                      primary={`Semana #${h.week_number} — ${h.album_name}`}
+                      secondary={`${h.album_artist}${h.picked_by_username ? ` • por @${h.picked_by_username}` : ' • Aleatório'}`}
+                    />
+                  </ListItemButton>
+                ))}
+              </List>
+            </Paper>
+          )}
+        </Grid>
+
+        {/* Coluna Lateral: Sua Escolha + Membros & Ordem */}
+        <Grid size={{ xs: 12, md: 5 }}>
+          {club.mode !== 'random_album' && (
+            <Paper sx={{ p: 3, borderRadius: 4, mb: 3 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                {club.mode === 'secret_draw' ? <LockOutlinedIcon color="primary" fontSize="small" /> : <ScheduleRoundedIcon color="primary" fontSize="small" />}
+                <Typography variant="h6" fontWeight={800}>
+                  {club.mode === 'secret_draw' ? 'Sua escolha secreta' : 'Seu álbum na fila'}
+                </Typography>
+              </Box>
+              <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 2 }}>
+                {club.mode === 'secret_draw'
+                  ? 'Somente você vê este álbum. Se ele for sorteado (ou já tiver saído antes), você precisará escolher um novo.'
+                  : 'Deixe um álbum pronto antes de chegar a sua vez no relógio para não ser pulado!'}
+              </Typography>
+
+              {myPick && (
+                <Paper
+                  elevation={0}
+                  sx={{
+                    p: 1.5,
+                    mb: 2,
+                    borderRadius: 2.5,
+                    border: '1px solid',
+                    borderColor: 'primary.main',
+                    bgcolor: (theme) => alpha(theme.palette.primary.main, 0.06),
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 1.5,
+                  }}
+                >
+                  <Avatar variant="rounded" src={myPick.album_image_url} sx={{ width: 48, height: 48 }} />
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Typography variant="body2" fontWeight={700} noWrap>{myPick.album_name}</Typography>
+                    <Typography variant="caption" color="text.secondary" noWrap display="block">{myPick.album_artist}</Typography>
+                  </Box>
+                  <CheckCircleIcon color="primary" fontSize="small" />
+                </Paper>
+              )}
+
+              <Box component="form" onSubmit={handleSearchAlbum} sx={{ display: 'flex', gap: 1 }}>
+                <TextField
+                  fullWidth
+                  size="small"
+                  placeholder={myPick ? 'Trocar álbum escolhido...' : 'Buscar álbum no Spotify...'}
+                  value={albumQuery}
+                  onChange={(e) => setAlbumQuery(e.target.value)}
+                />
+                <IconButton type="submit" color="primary" disabled={searchingAlbum}>
+                  {searchingAlbum ? <CircularProgress size={18} /> : <SearchIcon />}
+                </IconButton>
+              </Box>
+
+              {albumResults.length > 0 && (
+                <List dense sx={{ mt: 1, maxHeight: 260, overflowY: 'auto' }}>
+                  {albumResults.map((alb) => (
+                    <ListItemButton key={alb.id} disabled={savingPick} onClick={() => handleSelectPick(alb)} sx={{ borderRadius: 2 }}>
+                      <ListItemAvatar>
+                        <Avatar variant="rounded" src={alb.imageUrl} sx={{ width: 38, height: 38 }} />
+                      </ListItemAvatar>
+                      <ListItemText
+                        primary={alb.name}
+                        secondary={alb.artist}
+                        primaryTypographyProps={{ variant: 'body2', fontWeight: 600, noWrap: true }}
+                        secondaryTypographyProps={{ variant: 'caption', noWrap: true }}
+                      />
+                    </ListItemButton>
+                  ))}
+                </List>
+              )}
+            </Paper>
+          )}
+
+          {/* Membros & Status */}
+          <Paper sx={{ p: 3, borderRadius: 4 }}>
+            <Typography variant="h6" fontWeight={800} sx={{ mb: 1.5 }}>
+              Membros ({members.length})
+            </Typography>
+            <List disablePadding>
+              {members.map((m, idx) => (
+                <ListItem key={m.user_id} disableGutters sx={{ py: 0.75 }}>
+                  <ListItemAvatar>
+                    <Avatar component={Link} to={`/user/${m.username}`} src={m.avatar_url} sx={{ width: 36, height: 36 }}>
+                      {m.username?.charAt(0).toUpperCase()}
+                    </Avatar>
+                  </ListItemAvatar>
+                  <ListItemText
+                    primary={
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+                        <Typography component={Link} to={`/user/${m.username}`} variant="body2" fontWeight={700} sx={{ color: 'text.primary', textDecoration: 'none' }}>
+                          {club.mode === 'rotation' ? `${idx + 1}. ` : ''}@{m.username}
+                        </Typography>
+                        {m.is_next_turn && <Chip size="small" color="primary" label="Próxima vez" sx={{ height: 18, fontSize: '0.65rem', fontWeight: 800 }} />}
+                      </Box>
+                    }
+                    secondary={
+                      club.mode === 'random_album'
+                        ? m.name || ''
+                        : m.has_pick
+                          ? 'Álbum escolhido ✓'
+                          : 'Aguardando escolha'
+                    }
+                  />
+                </ListItem>
+              ))}
+            </List>
+
+            <Divider sx={{ my: 2 }} />
+            <Box component="form" onSubmit={handleInviteMember} sx={{ display: 'flex', gap: 1 }}>
+              <TextField
+                fullWidth
+                size="small"
+                placeholder="Adicionar amigo (@usuario)"
+                value={inviteUsername}
+                onChange={(e) => setInviteUsername(e.target.value)}
+              />
+              <Button type="submit" variant="outlined" size="small" disabled={inviting || !inviteUsername.trim()} startIcon={<PersonAddAlt1OutlinedIcon />} sx={{ textTransform: 'none', flexShrink: 0 }}>
+                Convidar
+              </Button>
+            </Box>
+          </Paper>
+        </Grid>
+      </Grid>
+    </Container>
+  );
+}

@@ -1041,4 +1041,22 @@ export class UserController {
 
     return { success: true, imported, skipped };
   }
+
+  async submitFeedback(userId: number, category: string, message: string, appInfo: string) {
+    const cleanMsg = String(message || '').trim();
+    if (cleanMsg.length < 5) {
+      return { success: false, message: 'Escreva pelo menos 5 caracteres no seu feedback.' };
+    }
+    const cleanCat = ['bug', 'suggestion', 'other'].includes(category) ? category : 'suggestion';
+    try {
+      await this.db.run(
+        'INSERT INTO user_feedback (user_id, category, message, app_info, status) VALUES (?, ?, ?, ?, ?)',
+        [userId, cleanCat, cleanMsg.slice(0, 1500), String(appInfo || '').slice(0, 300), 'open']
+      );
+      return { success: true };
+    } catch (error) {
+      console.error('Erro ao salvar feedback:', error);
+      return { success: false, message: 'Falha ao enviar feedback.' };
+    }
+  }
 }

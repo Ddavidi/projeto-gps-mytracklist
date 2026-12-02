@@ -29,6 +29,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import CheckIcon from '@mui/icons-material/Check';
 import ReviewCard from '../ReviewCard';
+import ProfileBadges from './ProfileBadges';
 import { searchMulti } from '../../services/spotify';
 import { addFavorite, removeFavorite, reorderFavorites } from '../../services/favorites';
 
@@ -406,6 +407,7 @@ export default function ProfileOverview({
 
   return (
     <Box>
+      <ProfileBadges reviews={reviews} favoriteGenres={profileUser?.favorite_genres || []} />
       {/* Vitrines de Favoritos (Álbuns, Artistas e Músicas — até 5 cada com drag & drop) */}
       {renderShowcase('album')}
       {renderShowcase('artist')}

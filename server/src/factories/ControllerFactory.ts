@@ -452,6 +452,78 @@ export class ControllerFactory {
         )
       `);
 
+      // PostgreSQL schema — Clube do Álbum (Álbum da Semana) e Feedback
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS album_clubs (
+          id SERIAL PRIMARY KEY,
+          name TEXT NOT NULL,
+          description TEXT,
+          mode TEXT NOT NULL DEFAULT 'rotation',
+          creator_id INTEGER NOT NULL,
+          invite_code TEXT NOT NULL UNIQUE,
+          current_turn_index INTEGER NOT NULL DEFAULT 0,
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          FOREIGN KEY (creator_id) REFERENCES users (id) ON DELETE CASCADE
+        )
+      `);
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS album_club_members (
+          id SERIAL PRIMARY KEY,
+          club_id INTEGER NOT NULL,
+          user_id INTEGER NOT NULL,
+          turn_order INTEGER NOT NULL DEFAULT 0,
+          role TEXT NOT NULL DEFAULT 'member',
+          joined_at TIMESTAMPTZ DEFAULT NOW(),
+          FOREIGN KEY (club_id) REFERENCES album_clubs (id) ON DELETE CASCADE,
+          FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+          UNIQUE (club_id, user_id)
+        )
+      `);
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS album_club_picks (
+          id SERIAL PRIMARY KEY,
+          club_id INTEGER NOT NULL,
+          user_id INTEGER NOT NULL,
+          album_id TEXT NOT NULL,
+          album_name TEXT NOT NULL,
+          album_artist TEXT,
+          album_image_url TEXT,
+          updated_at TIMESTAMPTZ DEFAULT NOW(),
+          FOREIGN KEY (club_id) REFERENCES album_clubs (id) ON DELETE CASCADE,
+          FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+          UNIQUE (club_id, user_id)
+        )
+      `);
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS album_club_rounds (
+          id SERIAL PRIMARY KEY,
+          club_id INTEGER NOT NULL,
+          week_number INTEGER NOT NULL,
+          album_id TEXT NOT NULL,
+          album_name TEXT NOT NULL,
+          album_artist TEXT,
+          album_image_url TEXT,
+          picked_by_user_id INTEGER,
+          started_at TIMESTAMPTZ DEFAULT NOW(),
+          ends_at BIGINT NOT NULL,
+          FOREIGN KEY (club_id) REFERENCES album_clubs (id) ON DELETE CASCADE,
+          FOREIGN KEY (picked_by_user_id) REFERENCES users (id) ON DELETE SET NULL,
+          UNIQUE (club_id, album_id)
+        )
+      `);
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS user_feedback (
+          id SERIAL PRIMARY KEY,
+          user_id INTEGER,
+          category TEXT NOT NULL DEFAULT 'suggestion',
+          message TEXT NOT NULL,
+          app_info TEXT,
+          status TEXT NOT NULL DEFAULT 'open',
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
+        )
+      `);
+
       // PostgreSQL schema — listas colaborativas (colaboradores + votos do grupo)
       await database.exec(`
         CREATE TABLE IF NOT EXISTS custom_list_collaborators (
@@ -836,6 +908,77 @@ export class ControllerFactory {
           FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
           FOREIGN KEY (comment_id) REFERENCES review_comments (id) ON DELETE CASCADE,
           UNIQUE (user_id, comment_id)
+        );
+      `);
+
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS album_clubs (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          description TEXT,
+          mode TEXT NOT NULL DEFAULT 'rotation',
+          creator_id INTEGER NOT NULL,
+          invite_code TEXT NOT NULL UNIQUE,
+          current_turn_index INTEGER NOT NULL DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (creator_id) REFERENCES users (id) ON DELETE CASCADE
+        );
+      `);
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS album_club_members (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          club_id INTEGER NOT NULL,
+          user_id INTEGER NOT NULL,
+          turn_order INTEGER NOT NULL DEFAULT 0,
+          role TEXT NOT NULL DEFAULT 'member',
+          joined_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (club_id) REFERENCES album_clubs (id) ON DELETE CASCADE,
+          FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+          UNIQUE (club_id, user_id)
+        );
+      `);
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS album_club_picks (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          club_id INTEGER NOT NULL,
+          user_id INTEGER NOT NULL,
+          album_id TEXT NOT NULL,
+          album_name TEXT NOT NULL,
+          album_artist TEXT,
+          album_image_url TEXT,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (club_id) REFERENCES album_clubs (id) ON DELETE CASCADE,
+          FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+          UNIQUE (club_id, user_id)
+        );
+      `);
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS album_club_rounds (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          club_id INTEGER NOT NULL,
+          week_number INTEGER NOT NULL,
+          album_id TEXT NOT NULL,
+          album_name TEXT NOT NULL,
+          album_artist TEXT,
+          album_image_url TEXT,
+          picked_by_user_id INTEGER,
+          started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          ends_at INTEGER NOT NULL,
+          FOREIGN KEY (club_id) REFERENCES album_clubs (id) ON DELETE CASCADE,
+          FOREIGN KEY (picked_by_user_id) REFERENCES users (id) ON DELETE SET NULL,
+          UNIQUE (club_id, album_id)
+        );
+      `);
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS user_feedback (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER,
+          category TEXT NOT NULL DEFAULT 'suggestion',
+          message TEXT NOT NULL,
+          app_info TEXT,
+          status TEXT NOT NULL DEFAULT 'open',
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
         );
       `);
     }

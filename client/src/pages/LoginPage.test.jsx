@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { vi } from 'vitest';
 import LoginPage from './LoginPage';
@@ -14,7 +14,7 @@ vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ login, setAuth }) }
 vi.mock('../components/OnboardingFlow', () => ({ default: () => null }));
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false } }));
 
-function renderLogin() {
+async function renderLogin() {
   render(
     <MemoryRouter initialEntries={['/login']}>
       <Routes>
@@ -23,6 +23,7 @@ function renderLogin() {
       </Routes>
     </MemoryRouter>
   );
+  await act(async () => {});
 }
 
 async function typeIdentifier(value) {
@@ -43,7 +44,7 @@ describe('LoginPage — entrar com código por e-mail', () => {
       if (url === '/auth/login-code/verify') return { data: { token: 'jwt-123', user: { id: 1, username: 'alice' } } };
       throw new Error(`rota inesperada ${url}`);
     });
-    renderLogin();
+    await renderLogin();
 
     await typeIdentifier('alice@gmail.com');
     expect(await screen.findByText(/Você criou esta conta com o Google/)).toBeInTheDocument();
@@ -69,7 +70,7 @@ describe('LoginPage — entrar com código por e-mail', () => {
       if (url === '/auth/login-code/request') return { data: { email: 'bo•••@example.com' } };
       throw new Error(`rota inesperada ${url}`);
     });
-    renderLogin();
+    await renderLogin();
 
     await typeIdentifier('bob@example.com');
     expect(await screen.findByLabelText(/Senha/)).toBeInTheDocument();
@@ -88,7 +89,7 @@ describe('LoginPage — entrar com código por e-mail', () => {
       }
       throw new Error(`rota inesperada ${url}`);
     });
-    renderLogin();
+    await renderLogin();
 
     await typeIdentifier('alice@gmail.com');
     fireEvent.click(await screen.findByRole('button', { name: /Entrar com código por e-mail/ }));

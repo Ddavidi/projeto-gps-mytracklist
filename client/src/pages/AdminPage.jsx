@@ -2,12 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { Container, Typography, Box, Grid, Card, CardContent, CircularProgress, Alert, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Avatar, Button, Chip } from '@mui/material';
 import PeopleIcon from '@mui/icons-material/People';
 import RateReviewIcon from '@mui/icons-material/RateReview';
-import { getAdminStats, getAdminReports, resolveAdminReport } from '../services/admin';
+import { getAdminStats, getAdminReports, resolveAdminReport, getAdminFeedback, resolveAdminFeedback } from '../services/admin';
 import { formatDate, formatDateTime } from '../utils/date';
 
 function AdminPage() {
   const [stats, setStats] = useState(null);
   const [reports, setReports] = useState([]);
+  const [feedbacks, setFeedbacks] = useState([]);
   const [busyReportId, setBusyReportId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -15,12 +16,14 @@ function AdminPage() {
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        const [data, reps] = await Promise.all([
+        const [data, reps, fbs] = await Promise.all([
           getAdminStats(),
           getAdminReports().catch(() => []),
+          getAdminFeedback().catch(() => []),
         ]);
         setStats(data);
         setReports(reps || []);
+        setFeedbacks(fbs || []);
       } catch {
         setError('Não foi possível carregar os dados do painel.');
       } finally {
@@ -29,6 +32,15 @@ function AdminPage() {
     };
     fetchStats();
   }, []);
+
+  const handleResolveFeedback = async (id) => {
+    try {
+      await resolveAdminFeedback(id);
+      setFeedbacks((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'resolved' } : f)));
+    } catch {
+      // ignora
+    }
+  };
 
   const handleReportAction = async (reportId, status, deleteContent = false) => {
     setBusyReportId(reportId);
@@ -148,6 +160,49 @@ function AdminPage() {
             {reports.length === 0 && (
               <TableRow>
                 <TableCell colSpan={5} align="center">Nenhuma denúncia registrada</TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
+
+      <Typography variant="h5" fontWeight="bold" sx={{ mb: 2 }}>
+        Feedbacks e Bugs ({feedbacks.filter((f) => f.status === 'open').length} abertos)
+      </Typography>
+      <TableContainer component={Paper} sx={{ mb: 6, borderRadius: 2 }}>
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>Usuário</TableCell>
+              <TableCell>Tipo</TableCell>
+              <TableCell>Mensagem</TableCell>
+              <TableCell>Status</TableCell>
+              <TableCell align="right">Ação</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {feedbacks.map((fb) => (
+              <TableRow key={fb.id}>
+                <TableCell>{fb.username ? `@${fb.username}` : 'Anônimo'}</TableCell>
+                <TableCell>
+                  <Chip size="small" label={fb.category === 'bug' ? 'Bug' : fb.category === 'suggestion' ? 'Sugestão' : 'Outro'} color={fb.category === 'bug' ? 'error' : 'info'} variant="outlined" />
+                </TableCell>
+                <TableCell>{fb.message}</TableCell>
+                <TableCell>
+                  <Chip size="small" label={fb.status === 'open' ? 'Aberto' : 'Resolvido'} color={fb.status === 'open' ? 'warning' : 'success'} />
+                </TableCell>
+                <TableCell align="right">
+                  {fb.status === 'open' && (
+                    <Button size="small" variant="outlined" onClick={() => handleResolveFeedback(fb.id)} sx={{ textTransform: 'none' }}>
+                      Marcar resolvido
+                    </Button>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+            {feedbacks.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={5} align="center">Nenhum feedback enviado ainda</TableCell>
               </TableRow>
             )}
           </TableBody>

@@ -459,6 +459,15 @@ function HomePage() {
             size="small"
             startIcon={<PeopleOutlineIcon fontSize="small" />}
             component={Link}
+            to="/clubs"
+          >
+            Clube do Álbum
+          </Button>
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<PeopleOutlineIcon fontSize="small" />}
+            component={Link}
             to="/search-users"
           >
             Encontrar amigos

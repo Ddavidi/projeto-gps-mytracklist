@@ -31,6 +31,8 @@ const ListDetailsPage = lazy(() => import('./pages/ListDetailsPage'));
 const PublicReviewPage = lazy(() => import('./pages/PublicReviewPage'));
 const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage'));
 const TermsPage = lazy(() => import('./pages/TermsPage'));
+const ClubsPage = lazy(() => import('./pages/ClubsPage'));
+const ClubDetailsPage = lazy(() => import('./pages/ClubDetailsPage'));
 
 function RouteLoader() {
   return (
@@ -109,6 +111,8 @@ function App() {
               <Route path="/search-users" element={<ProtectedRoute><UserSearchPage /></ProtectedRoute>} />
               <Route path="/admin" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />
               <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+              <Route path="/clubs" element={<ProtectedRoute><ClubsPage /></ProtectedRoute>} />
+              <Route path="/clubs/:id" element={<ProtectedRoute><ClubDetailsPage /></ProtectedRoute>} />
             </Routes>
           </Suspense>
         </MainContent>

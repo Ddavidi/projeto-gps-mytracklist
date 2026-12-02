@@ -19,3 +19,13 @@ export const resolveAdminReport = async (reportId, { status = 'resolved', delete
   const response = await api.put(`/admin/reports/${reportId}`, { status, deleteContent });
   return response.data;
 };
+
+export const getAdminFeedback = async () => {
+  const response = await api.get('/admin/feedback');
+  return response.data.feedback || [];
+};
+
+export const resolveAdminFeedback = async (feedbackId) => {
+  const response = await api.put(`/admin/feedback/${feedbackId}/resolve`);
+  return response.data;
+};

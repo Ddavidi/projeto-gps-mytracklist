@@ -168,5 +168,13 @@ export function createUserRouter(userController: UserController): Router {
     else res.status(400).json({ error: result.message });
   });
 
+  /** POST /users/me/feedback — envia sugestão ou relato de bug para o painel Admin */
+  router.post('/me/feedback', async (req: Request, res: Response) => {
+    const { category, message, appInfo } = req.body;
+    const result = await userController.submitFeedback(req.user!.userId, category, message, appInfo);
+    if (result.success) res.status(201).json({ message: 'Feedback enviado! Obrigado por ajudar a melhorar o MyTrackList.' });
+    else res.status(400).json({ error: result.message });
+  });
+
   return router;
 }

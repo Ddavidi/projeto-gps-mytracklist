@@ -69,4 +69,31 @@ export class AdminController {
       return { success: false, message: 'Falha ao atualizar denúncia.' };
     }
   }
+
+  async getFeedback() {
+    try {
+      const items = await this.db.all(`
+        SELECT f.id, f.category, f.message, f.app_info, f.status, f.created_at,
+               u.username
+        FROM user_feedback f
+        LEFT JOIN users u ON u.id = f.user_id
+        ORDER BY CASE WHEN f.status = 'open' THEN 0 ELSE 1 END, f.created_at DESC
+        LIMIT 50
+      `);
+      return { success: true, feedback: items || [] };
+    } catch (error) {
+      console.error('Erro ao buscar feedbacks:', error);
+      return { success: false, message: 'Falha ao buscar feedbacks.' };
+    }
+  }
+
+  async resolveFeedback(feedbackId: number) {
+    try {
+      await this.db.run('UPDATE user_feedback SET status = ? WHERE id = ?', ['resolved', feedbackId]);
+      return { success: true };
+    } catch (error) {
+      console.error('Erro ao resolver feedback:', error);
+      return { success: false, message: 'Falha ao atualizar feedback.' };
+    }
+  }
 }

@@ -38,6 +38,7 @@ import ListCollaborators from '../components/ListCollaborators';
 import ThumbUpAltOutlinedIcon from '@mui/icons-material/ThumbUpAltOutlined';
 import ThumbUpAltIcon from '@mui/icons-material/ThumbUpAlt';
 import { searchMulti } from '../services/spotify';
+import { shareTierListCard } from '../utils/tierListShare';
 import { useAuth } from '../context/AuthContext';
 
 export default function ListDetailsPage() {
@@ -328,6 +329,17 @@ export default function ListDetailsPage() {
           </Box>
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+            {list.items?.length > 0 && (
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<IosShareIcon fontSize="small" />}
+                onClick={() => shareTierListCard({ title: list.title, authorUsername: list.author_username, items: list.items })}
+                sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}
+              >
+                Compartilhar Card
+              </Button>
+            )}
             {isAuthenticated && (list.list_type === 'playlist' || list.list_type === 'track') && list.items?.length > 0 && (
               <Button
                 variant="contained"

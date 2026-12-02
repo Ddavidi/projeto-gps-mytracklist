@@ -80,6 +80,9 @@ function SettingsPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [feedbackCategory, setFeedbackCategory] = useState('suggestion');
+  const [feedbackMessage, setFeedbackMessage] = useState('');
+  const [sendingFeedback, setSendingFeedback] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [privacySaving, setPrivacySaving] = useState(false);
@@ -365,6 +368,30 @@ function SettingsPage() {
       setError(err.response?.data?.error || 'Falha ao excluir conta.');
     } finally {
       setDeletingAccount(false);
+    }
+  };
+
+  const handleSendFeedback = async () => {
+    if (feedbackMessage.trim().length < 5) {
+      setError('Escreva pelo menos 5 caracteres no seu feedback.');
+      return;
+    }
+    setSendingFeedback(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const appInfo = `${Capacitor.getPlatform()} • ${navigator.userAgent?.slice(0, 120) || ''}`;
+      const res = await api.post('/users/me/feedback', {
+        category: feedbackCategory,
+        message: feedbackMessage.trim(),
+        appInfo,
+      });
+      setFeedbackMessage('');
+      setMessage(res.data?.message || 'Feedback enviado! Obrigado.');
+    } catch (err) {
+      setError(err.response?.data?.error || 'Falha ao enviar feedback.');
+    } finally {
+      setSendingFeedback(false);
     }
   };
 
@@ -1343,6 +1370,47 @@ function SettingsPage() {
                 <Button component={Link} to="/terms" variant="text" sx={{ textTransform: 'none' }}>
                   Termos de Uso
                 </Button>
+              </Box>
+
+              <Divider sx={{ my: 3 }} />
+
+              {/* Canal de Feedback / Reportar Bug */}
+              <Typography variant="h6" mb={0.75}>Enviar sugestão ou reportar bug</Typography>
+              <Typography variant="body2" color="text.secondary" mb={2}>
+                Encontrou algum problema ou tem uma ideia para o MyTrackList? Mande direto para a equipe.
+              </Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mb: 4 }}>
+                <TextField
+                  select
+                  size="small"
+                  label="Categoria"
+                  value={feedbackCategory}
+                  onChange={(e) => setFeedbackCategory(e.target.value)}
+                  sx={{ maxWidth: 260 }}
+                >
+                  <MenuItem value="suggestion">Sugestão de melhoria</MenuItem>
+                  <MenuItem value="bug">Reportar bug</MenuItem>
+                  <MenuItem value="other">Outro</MenuItem>
+                </TextField>
+                <TextField
+                  fullWidth
+                  multiline
+                  rows={3}
+                  size="small"
+                  placeholder="Descreva sua sugestão ou o que aconteceu..."
+                  value={feedbackMessage}
+                  onChange={(e) => setFeedbackMessage(e.target.value)}
+                />
+                <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <Button
+                    variant="outlined"
+                    onClick={handleSendFeedback}
+                    disabled={sendingFeedback || feedbackMessage.trim().length < 5}
+                    sx={{ textTransform: 'none', fontWeight: 700, borderRadius: 2 }}
+                  >
+                    {sendingFeedback ? 'Enviando...' : 'Enviar feedback'}
+                  </Button>
+                </Box>
               </Box>
 
               <Divider sx={{ my: 3 }} />

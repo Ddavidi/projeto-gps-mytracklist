@@ -1,136 +1,68 @@
-import React from 'react';
-import { Box, Typography, Grid, Paper, alpha } from '@mui/material';
-import StarOutlineIcon from '@mui/icons-material/StarOutline';
-import AlbumOutlinedIcon from '@mui/icons-material/AlbumOutlined';
-import EditNoteIcon from '@mui/icons-material/EditNote';
-import GraphicEqIcon from '@mui/icons-material/GraphicEq';
-import ExploreOutlinedIcon from '@mui/icons-material/ExploreOutlined';
-import RepeatIcon from '@mui/icons-material/Repeat';
+import React, { useMemo } from 'react';
+import { Box, Chip, Tooltip, Typography, alpha } from '@mui/material';
 import EmojiEventsOutlinedIcon from '@mui/icons-material/EmojiEventsOutlined';
-import WorkspacePremiumOutlinedIcon from '@mui/icons-material/WorkspacePremiumOutlined';
 
-export default function ProfileBadges({ reviews = [], user = null }) {
-  const albumCount = reviews.filter((r) => r.item_type === 'album').length;
-  const writtenCount = reviews.filter((r) => r.review_text && r.review_text.trim().length >= 20).length;
-  const relistenCount = reviews.filter((r) => r.is_relisten).length;
-  const genresCount = Array.isArray(user?.favorite_genres) ? user.favorite_genres.length : 0;
+/**
+ * Conquistas / Medalhas calculadas automaticamente a partir do histórico real do perfil.
+ */
+export default function ProfileBadges({ reviews = [], favoriteGenres = [] }) {
+  const badges = useMemo(() => {
+    const list = [];
+    const total = reviews.length;
+    if (total === 0) return list;
 
-  const badges = [
-    {
-      id: 'first-rating',
-      title: 'Primeira Nota',
-      desc: 'Avaliou seu primeiro item no MyTrackList',
-      unlocked: reviews.length >= 1,
-      icon: StarOutlineIcon,
-    },
-    {
-      id: 'album-lover',
-      title: 'Ouvinte de Discos',
-      desc: 'Avaliou 5 ou mais álbuns completos',
-      unlocked: albumCount >= 5,
-      icon: AlbumOutlinedIcon,
-    },
-    {
-      id: 'critic',
-      title: 'Crítico Ativo',
-      desc: 'Escreveu 5 ou mais reviews detalhadas',
-      unlocked: writtenCount >= 5,
-      icon: EditNoteIcon,
-    },
-    {
-      id: 'collector',
-      title: 'Estante Cheia',
-      desc: 'Atingiu 25 avaliações registradas',
-      unlocked: reviews.length >= 25,
-      icon: WorkspacePremiumOutlinedIcon,
-    },
-    {
-      id: 'eclectic',
-      title: 'Gosto Eclético',
-      desc: 'Definiu 5 ou mais gêneros favoritos',
-      unlocked: genresCount >= 5,
-      icon: ExploreOutlinedIcon,
-    },
-    {
-      id: 'spotify-sync',
-      title: 'Sincronizado',
-      desc: 'Conectou sua conta do Spotify',
-      unlocked: Boolean(user?.spotify_connected),
-      icon: GraphicEqIcon,
-    },
-    {
-      id: 'relisten',
-      title: 'Fiel aos Clássicos',
-      desc: 'Registrou uma re-audição no Diário',
-      unlocked: relistenCount >= 1,
-      icon: RepeatIcon,
-    },
-    {
-      id: 'perfection',
-      title: 'Clássico 10/10',
-      desc: 'Concedeu uma nota máxima de 10/10',
-      unlocked: reviews.some((r) => Number(r.rating) === 10),
-      icon: EmojiEventsOutlinedIcon,
-    },
-  ];
+    list.push({ id: 'first', icon: '🎵', label: 'Primeira Nota', tip: 'Publicou sua primeira avaliação no MyTrackList', color: '#1ED760' });
 
-  const unlockedCount = badges.filter((b) => b.unlocked).length;
+    if (reviews.some((r) => Number(r.rating) === 10)) {
+      list.push({ id: 'ten', icon: '👑', label: 'Obra-Prima', tip: 'Deu uma nota 10/10 inesquecível', color: '#F5C518' });
+    }
+    if (reviews.some((r) => Number(r.rating) <= 2)) {
+      list.push({ id: 'critic', icon: '🌶️', label: 'Crítico Sincero', tip: 'Não teve medo de dar nota baixa (<= 2)', color: '#F43F5E' });
+    }
+    const written = reviews.filter((r) => String(r.review_text || '').trim().length >= 30).length;
+    if (written >= 5) {
+      list.push({ id: 'writer', icon: '✍️', label: 'Resenhista', tip: `${written} avaliações com resenha escrita`, color: '#38BDF8' });
+    }
+    if (total >= 25) {
+      list.push({ id: 'marathon', icon: '💿', label: total >= 50 ? 'Colecionador 50+' : 'Maratonista 25+', tip: `${total} itens avaliados no perfil`, color: '#A855F7' });
+    }
+    const types = new Set(reviews.map((r) => r.item_type));
+    if (types.size >= 3 || favoriteGenres.length >= 5) {
+      list.push({ id: 'eclectic', icon: '🌈', label: 'Eclético', tip: 'Explora múltiplos formatos e gêneros musicais', color: '#14B8A6' });
+    }
+    if (reviews.filter((r) => r.is_relisten).length >= 2) {
+      list.push({ id: 'relisten', icon: '🔁', label: 'Re-ouvinte', tip: 'Volta para revisitar discos marcantes', color: '#F97316' });
+    }
+    return list;
+  }, [reviews, favoriteGenres]);
+
+  if (badges.length === 0) return null;
 
   return (
-    <Box sx={{ mt: 4 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: 2 }}>
-        <Typography variant="h6">Conquistas</Typography>
-        <Typography variant="caption" className="mtl-mono" color="text.secondary">
-          {unlockedCount} / {badges.length} desbloqueadas
+    <Box sx={{ mb: 3 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 1.25 }}>
+        <EmojiEventsOutlinedIcon sx={{ fontSize: 18, color: 'secondary.main' }} />
+        <Typography variant="subtitle2" fontWeight={800}>
+          Conquistas ({badges.length})
         </Typography>
       </Box>
-
-      <Grid container spacing={2}>
-        {badges.map((badge) => {
-          const Icon = badge.icon;
-          return (
-            <Grid size={{ xs: 12, sm: 6, md: 3 }} key={badge.id}>
-              <Paper
-                sx={{
-                  p: 2,
-                  borderRadius: 3,
-                  opacity: badge.unlocked ? 1 : 0.42,
-                  bgcolor: badge.unlocked
-                    ? (theme) => alpha(theme.palette.primary.main, 0.07)
-                    : (theme) => alpha(theme.palette.text.primary, 0.02),
-                  borderColor: badge.unlocked
-                    ? (theme) => alpha(theme.palette.primary.main, 0.3)
-                    : 'divider',
-                  height: '100%',
-                }}
-              >
-                <Box
-                  sx={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 2,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    bgcolor: badge.unlocked ? 'primary.main' : 'action.hover',
-                    color: badge.unlocked ? 'primary.contrastText' : 'text.secondary',
-                    mb: 1.5,
-                  }}
-                >
-                  <Icon fontSize="small" />
-                </Box>
-                <Typography variant="subtitle2" fontWeight={700} gutterBottom>
-                  {badge.title}
-                </Typography>
-                <Typography variant="caption" color="text.secondary" display="block">
-                  {badge.desc}
-                </Typography>
-              </Paper>
-            </Grid>
-          );
-        })}
-      </Grid>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+        {badges.map((b) => (
+          <Tooltip key={b.id} title={b.tip} arrow>
+            <Chip
+              size="small"
+              label={`${b.icon} ${b.label}`}
+              sx={{
+                fontWeight: 700,
+                bgcolor: alpha(b.color, 0.12),
+                color: b.color,
+                border: '1px solid',
+                borderColor: alpha(b.color, 0.35),
+              }}
+            />
+          </Tooltip>
+        ))}
+      </Box>
     </Box>
   );
 }
-

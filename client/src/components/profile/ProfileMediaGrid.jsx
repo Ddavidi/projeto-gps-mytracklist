@@ -18,6 +18,7 @@ import {
   IconButton,
   Tooltip,
   Chip,
+  TextField,
   alpha,
 } from '@mui/material';
 import { Link } from 'react-router-dom';
@@ -32,6 +33,7 @@ export default function ProfileMediaGrid({ type, reviews, itemDetails }) {
   const [minScore, setMinScore] = useState(0);
   const [viewMode, setViewMode] = useState('grid');
   const [genreFilter, setGenreFilter] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
 
   const availableGenres = useMemo(() => {
     const genres = new Set();
@@ -57,6 +59,16 @@ export default function ProfileMediaGrid({ type, reviews, itemDetails }) {
       });
     }
 
+    if (searchTerm.trim()) {
+      const q = searchTerm.trim().toLowerCase();
+      result = result.filter((r) => {
+        const details = itemDetails[r.item_id];
+        const name = String(details?.name || r.item_name || '').toLowerCase();
+        const artist = String(details?.artist || '').toLowerCase();
+        return name.includes(q) || artist.includes(q);
+      });
+    }
+
     result.sort((a, b) => {
       if (sortOrder === 'recent') return new Date(b.createdAt) - new Date(a.createdAt);
       if (sortOrder === 'old') return new Date(a.createdAt) - new Date(b.createdAt);
@@ -66,7 +78,7 @@ export default function ProfileMediaGrid({ type, reviews, itemDetails }) {
     });
 
     return result;
-  }, [reviews, type, sortOrder, minScore, genreFilter, itemDetails]);
+  }, [reviews, type, sortOrder, minScore, genreFilter, searchTerm, itemDetails]);
 
   return (
     <Grid container spacing={3.5}>
@@ -82,9 +94,18 @@ export default function ProfileMediaGrid({ type, reviews, itemDetails }) {
           <Typography variant="subtitle1" fontWeight={700} gutterBottom>
             Filtros
           </Typography>
-          <Typography variant="caption" className="mtl-mono" color="text.secondary" display="block" sx={{ mb: 2.5 }}>
+          <Typography variant="caption" className="mtl-mono" color="text.secondary" display="block" sx={{ mb: 2 }}>
             {filteredReviews.length} {type === 'track' ? 'músicas' : type === 'album' ? 'álbuns' : 'artistas'}
           </Typography>
+
+          <TextField
+            fullWidth
+            size="small"
+            placeholder="Filtrar por nome ou artista..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            sx={{ mb: 2 }}
+          />
 
           <FormControl fullWidth size="small" sx={{ mb: 2.5 }}>
             <InputLabel>Ordenar por</InputLabel>

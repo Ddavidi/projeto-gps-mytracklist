@@ -20,7 +20,9 @@ export type NotificationType =
   | 'friend_reviewed_saved'
   | 'listen_later_reminder'
   | 'list_invite'
-  | 'mention';
+  | 'mention'
+  | 'club_invite'
+  | 'club_new_week';
 
 export interface NewNotification {
   userId: number;
@@ -243,6 +245,18 @@ export function describeNotification(type: string, actorName: string, data: any 
         title: 'Você foi mencionado',
         body: `${who} mencionou você em um comentário.`,
         url: referenceId ? `/review/${referenceId}` : '/profile',
+      };
+    case 'club_invite':
+      return {
+        title: 'Convite para Clube do Álbum',
+        body: `${who} te adicionou ao clube "${data.club_name || ''}".`,
+        url: referenceId ? `/clubs/${referenceId}` : '/clubs',
+      };
+    case 'club_new_week':
+      return {
+        title: `Novo Álbum da Semana #${data.week_number || ''}`,
+        body: `O clube "${data.club_name || ''}" sorteou "${data.album_name || ''}" para esta semana!`,
+        url: referenceId ? `/clubs/${referenceId}` : '/clubs',
       };
     case 'listen_later_reminder':
       return {

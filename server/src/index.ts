@@ -19,9 +19,11 @@ import { createListRouter } from './routes/lists.routes';
 import { createListenLaterRouter } from './routes/listenLater.routes';
 import { createPublicRouter } from './routes/public.routes';
 import { createPushRouter } from './routes/push.routes';
+import { createClubRouter } from './routes/clubs.routes';
 import { RetentionController } from './controllers/RetentionController';
 import { createAdminRouter } from './routes/admin.routes';
 import { AdminController } from './controllers/AdminController';
+import { ClubController } from './controllers/ClubController';
 import { captureServerException } from './utils/sentry';
 
 const app = express();
@@ -133,6 +135,7 @@ async function startServer() {
     const listController = ControllerFactory.createListController();
     const listenLaterController = ControllerFactory.createListenLaterController();
     const adminController = new AdminController(ControllerFactory.getDatabase());
+    const clubController = new ClubController(ControllerFactory.getDatabase());
     const spotifyService = new SpotifyService();
 
     // Montar rotas
@@ -147,6 +150,7 @@ async function startServer() {
     app.use('/api/v1/lists', createListRouter(listController));
     app.use('/api/v1/listen-later', createListenLaterRouter(listenLaterController));
     app.use('/api/v1/admin', createAdminRouter(adminController));
+    app.use('/api/v1/clubs', createClubRouter(clubController, spotifyService));
     app.use('/api/v1/public', createPublicRouter(reviewController));
     app.use('/api/v1/push', createPushRouter(() => ControllerFactory.getDatabase()));
 
