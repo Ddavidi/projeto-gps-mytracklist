@@ -179,6 +179,18 @@ export function createReviewRouter(reviewController: ReviewController): Router {
     else res.status((result as any).status || 400).json({ error: result.message });
   });
 
+  router.post('/comments/:commentId/like', async (req: Request, res: Response) => {
+    const result = await reviewController.likeComment(req.user!.userId, Number(req.params.commentId));
+    if (result.success) res.status(201).json({ success: true });
+    else res.status((result as any).status || 400).json({ error: result.message });
+  });
+
+  router.delete('/comments/:commentId/like', async (req: Request, res: Response) => {
+    const result = await reviewController.unlikeComment(req.user!.userId, Number(req.params.commentId));
+    if (result.success) res.json({ success: true });
+    else res.status(400).json({ error: result.message });
+  });
+
   /**
    * GET /reviews/:itemType/:itemId
    * Obtém a avaliação do utilizador autenticado para um item (track, album ou artist).

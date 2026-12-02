@@ -392,18 +392,64 @@ export class ReviewController {
       const access = await checkReviewAccess(this.db, reviewId, requesterId);
       if (!access.ok) return { success: false, status: access.status, message: access.message };
 
+      const viewerId = requesterId || -1;
       const comments = await this.db.all(
-        `SELECT c.id, c.content, c.created_at, u.username as user_username, u.avatar_url as user_avatar, u.id as user_id 
+        `SELECT c.id, c.content, c.created_at, u.username as user_username, u.avatar_url as user_avatar, u.id as user_id,
+                (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id = c.id) as likes_count,
+                (SELECT 1 FROM comment_likes cl2 WHERE cl2.comment_id = c.id AND cl2.user_id = ?) as is_liked
          FROM review_comments c 
          JOIN users u ON c.user_id = u.id 
-         WHERE c.review_id = ? 
+         WHERE c.review_id = ?
+           AND NOT EXISTS (
+             SELECT 1 FROM user_blocks ub
+             WHERE (ub.blocker_id = ? AND ub.blocked_id = c.user_id)
+                OR (ub.blocker_id = c.user_id AND ub.blocked_id = ?)
+           )
          ORDER BY c.created_at ASC`,
-        [reviewId]
+        [viewerId, reviewId, viewerId, viewerId]
       );
-      return { success: true, comments: comments || [] };
+      return {
+        success: true,
+        comments: (comments || []).map((c: any) => ({
+          ...c,
+          likes_count: Number(c.likes_count || 0),
+          is_liked: Boolean(c.is_liked),
+        })),
+      };
     } catch (error) {
       console.error('Falha ao buscar comentários:', error);
       return { success: false, message: 'Falha ao buscar comentários.' };
+    }
+  }
+
+  async likeComment(userId: number, commentId: number) {
+    try {
+      const comment = await this.db.get('SELECT id, review_id FROM review_comments WHERE id = ?', [commentId]);
+      if (!comment) return { success: false, status: 404, message: 'Comentário não encontrado.' };
+
+      const access = await checkReviewAccess(this.db, comment.review_id, userId);
+      if (!access.ok) return { success: false, status: access.status, message: access.message };
+
+      await this.db.run(
+        'INSERT INTO comment_likes (user_id, comment_id, created_at) VALUES (?, ?, CURRENT_TIMESTAMP)',
+        [userId, commentId]
+      ).catch((err: any) => {
+        if (err.code !== 'SQLITE_CONSTRAINT_UNIQUE' && err.code !== '23505') throw err;
+      });
+      return { success: true };
+    } catch (error) {
+      console.error('Falha ao curtir comentário:', error);
+      return { success: false, message: 'Falha ao curtir comentário.' };
+    }
+  }
+
+  async unlikeComment(userId: number, commentId: number) {
+    try {
+      await this.db.run('DELETE FROM comment_likes WHERE user_id = ? AND comment_id = ?', [userId, commentId]);
+      return { success: true };
+    } catch (error) {
+      console.error('Falha ao descurtir comentário:', error);
+      return { success: false, message: 'Falha ao descurtir comentário.' };
     }
   }
 

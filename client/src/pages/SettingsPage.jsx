@@ -76,6 +76,7 @@ function SettingsPage() {
   const [resetEmailSent, setResetEmailSent] = useState(false);
   const [blockedUsers, setBlockedUsers] = useState([]);
   const [exportingData, setExportingData] = useState(false);
+  const [importingReviews, setImportingReviews] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -308,6 +309,47 @@ function SettingsPage() {
       setError('Falha ao exportar seus dados.');
     } finally {
       setExportingData(false);
+    }
+  };
+
+  const handleImportReviewsFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImportingReviews(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const text = await file.text();
+      let reviewsList = [];
+      if (file.name.toLowerCase().endsWith('.json') || text.trim().startsWith('{') || text.trim().startsWith('[')) {
+        const parsed = JSON.parse(text);
+        reviewsList = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.reviews) ? parsed.reviews : [];
+      } else {
+        // CSV simples: cabeçalho item_id,item_type,item_name,rating,review_text
+        const lines = text.split(/\r?\n/).filter((l) => l.trim());
+        if (lines.length >= 2) {
+          const headers = lines[0].split(',').map((h) => h.trim().replace(/^"|"$/g, '').toLowerCase());
+          reviewsList = lines.slice(1).map((line) => {
+            const cols = line.split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+            const obj = {};
+            headers.forEach((h, i) => { obj[h] = cols[i]; });
+            return obj;
+          });
+        }
+      }
+
+      if (reviewsList.length === 0) {
+        setError('Nenhuma avaliação válida encontrada no arquivo.');
+        return;
+      }
+
+      const res = await api.post('/users/me/import-reviews', { reviews: reviewsList });
+      setMessage(res.data?.message || `${res.data?.imported || 0} avaliações importadas com sucesso!`);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Não foi possível ler o arquivo para importação.');
+    } finally {
+      setImportingReviews(false);
     }
   };
 
@@ -1290,6 +1332,10 @@ function SettingsPage() {
               <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', mb: 4 }}>
                 <Button variant="outlined" onClick={handleExportData} disabled={exportingData} sx={{ textTransform: 'none', fontWeight: 700, borderRadius: 2 }}>
                   {exportingData ? 'Preparando...' : 'Exportar meus dados (JSON)'}
+                </Button>
+                <Button component="label" variant="outlined" disabled={importingReviews} sx={{ textTransform: 'none', fontWeight: 700, borderRadius: 2 }}>
+                  {importingReviews ? 'Importando...' : 'Importar avaliações (JSON / CSV)'}
+                  <input type="file" accept=".json,.csv,application/json,text/csv" hidden onChange={handleImportReviewsFile} />
                 </Button>
                 <Button component={Link} to="/privacy" variant="text" sx={{ textTransform: 'none' }}>
                   Política de Privacidade

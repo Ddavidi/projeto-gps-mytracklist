@@ -71,6 +71,10 @@ function PublicProfilePage() {
         setError('');
 
         const response = await getUserReviewsByUsername(username);
+        if (response.isBlocked) {
+          setError('Este perfil não está disponível.');
+          return;
+        }
         setTargetUser(response.user);
         setReviews(response.reviews || []);
         setReviewsCount(response.reviewsCount ?? (response.reviews?.length || 0));

@@ -28,6 +28,7 @@ import RetentionWidget from '../components/RetentionWidget';
 import FollowSuggestions from '../components/FollowSuggestions';
 import SpotifyRateSuggestions from '../components/SpotifyRateSuggestions';
 import ForYouRecommendations from '../components/ForYouRecommendations';
+import FriendsNowPlaying from '../components/FriendsNowPlaying';
 import PullToRefresh from '../components/PullToRefresh';
 
 function HomePage() {
@@ -251,6 +252,7 @@ function HomePage() {
                       component="img"
                       src={album.imageUrl}
                       alt={album.name}
+                      loading="lazy"
                       className="mtl-cover-img"
                       sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                     />
@@ -475,6 +477,9 @@ function HomePage() {
 
       {/* Sequência de dias avaliando + meta do ano */}
       <RetentionWidget />
+
+      {/* Amigos ouvindo música agora no Spotify */}
+      <FriendsNowPlaying />
 
       {/* O que você ouviu no Spotify e ainda não avaliou */}
       <SpotifyRateSuggestions />

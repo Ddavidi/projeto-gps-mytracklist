@@ -225,6 +225,76 @@ export function createSpotifyRouter(spotifyService: SpotifyService, userControll
     }
   });
 
+  const friendsNowPlayingCache = new Map<number, { data: any[]; expiresAt: number }>();
+
+  /**
+   * GET /spotify/friends-now-playing
+   * Retorna amigos seguidos que estão ouvindo música agora (ou ouviram recentemente) no Spotify.
+   */
+  router.get('/friends-now-playing', async (req: Request, res: Response) => {
+    const viewerId = req.user!.userId;
+    const cached = friendsNowPlayingCache.get(viewerId);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.json({ friends: cached.data });
+      return;
+    }
+
+    try {
+      const db = ControllerFactory.getDatabase();
+      const followed = await db.all(
+        `SELECT u.id, u.username, u.name, u.avatar_url
+         FROM follows f
+         JOIN users u ON u.id = f."followingId"
+         WHERE f."followerId" = ?
+           AND u.spotify_access_token IS NOT NULL
+           AND u.spotify_access_token != ''
+           AND NOT EXISTS (
+             SELECT 1 FROM user_blocks ub
+             WHERE (ub.blocker_id = ? AND ub.blocked_id = u.id)
+                OR (ub.blocker_id = u.id AND ub.blocked_id = ?)
+           )
+         LIMIT 8`,
+        [viewerId, viewerId, viewerId]
+      );
+
+      const results = await Promise.all(
+        (followed || []).map(async (friend: any) => {
+          try {
+            const playback = await Promise.race([
+              spotifyService.withUserToken(friend.id, userController, (token) =>
+                spotifyService.getUserPlaybackStatus(token)
+              ),
+              new Promise<null>((resolve) => setTimeout(() => resolve(null), 2800)),
+            ]);
+            if (!playback || !playback.track) return null;
+            return {
+              userId: friend.id,
+              username: friend.username,
+              name: friend.name || friend.username,
+              avatar_url: friend.avatar_url || null,
+              status: playback.status,
+              isPlaying: playback.status === 'playing',
+              playedAt: playback.playedAt || null,
+              track: playback.track,
+            };
+          } catch {
+            return null;
+          }
+        })
+      );
+
+      const active = results
+        .filter(Boolean)
+        .sort((a: any, b: any) => Number(b.isPlaying) - Number(a.isPlaying));
+
+      friendsNowPlayingCache.set(viewerId, { data: active, expiresAt: Date.now() + 60 * 1000 });
+      res.json({ friends: active });
+    } catch (err) {
+      console.error('Erro ao buscar amigos ouvindo agora:', err);
+      res.json({ friends: [] });
+    }
+  });
+
   router.get('/user/:userId/now-playing', async (req: Request, res: Response) => {
     try {
       const status = await spotifyService.withUserToken(

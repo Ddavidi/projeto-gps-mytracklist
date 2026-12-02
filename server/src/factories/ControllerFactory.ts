@@ -440,6 +440,18 @@ export class ControllerFactory {
         )
       `);
 
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS comment_likes (
+          id SERIAL PRIMARY KEY,
+          user_id INTEGER NOT NULL,
+          comment_id INTEGER NOT NULL,
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+          FOREIGN KEY (comment_id) REFERENCES review_comments (id) ON DELETE CASCADE,
+          UNIQUE (user_id, comment_id)
+        )
+      `);
+
       // PostgreSQL schema — listas colaborativas (colaboradores + votos do grupo)
       await database.exec(`
         CREATE TABLE IF NOT EXISTS custom_list_collaborators (
@@ -812,6 +824,18 @@ export class ControllerFactory {
           status TEXT NOT NULL DEFAULT 'pending',
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           FOREIGN KEY (reporter_id) REFERENCES users (id) ON DELETE CASCADE
+        );
+      `);
+
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS comment_likes (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL,
+          comment_id INTEGER NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+          FOREIGN KEY (comment_id) REFERENCES review_comments (id) ON DELETE CASCADE,
+          UNIQUE (user_id, comment_id)
         );
       `);
     }

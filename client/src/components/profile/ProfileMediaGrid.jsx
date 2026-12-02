@@ -191,6 +191,7 @@ export default function ProfileMediaGrid({ type, reviews, itemDetails }) {
                           component="img"
                           src={imgUrl}
                           alt={name}
+                          loading="lazy"
                           className="mtl-cover-img"
                           sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
                         />

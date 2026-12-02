@@ -29,9 +29,10 @@ import RepeatIcon from '@mui/icons-material/Repeat';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
-import { getReviewComments, addReviewComment } from '../services/reviews';
+import { getReviewComments, addReviewComment, likeComment, unlikeComment } from '../services/reviews';
 import { reportContent } from '../services/social';
 import { useAuth } from '../context/AuthContext';
+import RichTextMentions from './RichTextMentions';
 import { formatDateShort, formatDateTime } from '../utils/date';
 import PlayButton from './PlayButton';
 import ShareCardModal from './ShareCardModal';
@@ -62,6 +63,7 @@ function ReviewCard({ review }) {
   const [reportReason, setReportReason] = useState('');
   const [reportSending, setReportSending] = useState(false);
   const [reportDone, setReportDone] = useState(false);
+  const [mentionSuggestions, setMentionSuggestions] = useState([]);
 
   useEffect(() => {
     setLiked(Boolean(review.is_liked));
@@ -123,12 +125,54 @@ function ReviewCard({ review }) {
     try {
       await addReviewComment(review.id, newComment);
       setNewComment('');
+      setMentionSuggestions([]);
       const data = await getReviewComments(review.id);
       setComments(data || []);
       setCommentsCount((prev) => prev + 1);
     } catch {
       console.error('Failed to send comment');
     }
+  };
+
+  const handleToggleCommentLike = async (comment) => {
+    const nextLiked = !comment.is_liked;
+    if (nextLiked) hapticLight();
+    setComments((prev) =>
+      prev.map((c) =>
+        c.id === comment.id
+          ? { ...c, is_liked: nextLiked, likes_count: Math.max(0, Number(c.likes_count || 0) + (nextLiked ? 1 : -1)) }
+          : c
+      )
+    );
+    try {
+      if (nextLiked) await likeComment(comment.id);
+      else await unlikeComment(comment.id);
+    } catch {
+      // reverte se falhar
+      setComments((prev) =>
+        prev.map((c) => (c.id === comment.id ? comment : c))
+      );
+    }
+  };
+
+  const handleCommentChange = async (value) => {
+    setNewComment(value);
+    const match = value.match(/@([a-zA-Z0-9_]{2,20})$/);
+    if (!match) {
+      setMentionSuggestions([]);
+      return;
+    }
+    try {
+      const res = await api.get(`/users/search?q=${encodeURIComponent(match[1])}`);
+      setMentionSuggestions((res.data || []).slice(0, 4));
+    } catch {
+      setMentionSuggestions([]);
+    }
+  };
+
+  const insertMention = (uname) => {
+    setNewComment((prev) => prev.replace(/@([a-zA-Z0-9_]{2,20})$/, `@${uname} `));
+    setMentionSuggestions([]);
   };
 
   const itemType = review.item_type || 'track';
@@ -351,7 +395,7 @@ function ReviewCard({ review }) {
               </Box>
             ) : (
               <Typography variant="body1" color="text.primary" sx={{ whiteSpace: 'pre-line', lineHeight: 1.65, mb: review.is_relisten ? 1.25 : 0 }}>
-                {review.review_text}
+                <RichTextMentions text={review.review_text} />
               </Typography>
             )
           )}
@@ -477,11 +521,44 @@ function ReviewCard({ review }) {
                           {formatDateTime(comment.created_at)}
                         </Typography>
                       </Box>
-                      <Typography variant="body2">{comment.content}</Typography>
+                      <Typography variant="body2">
+                        <RichTextMentions text={comment.content} />
+                      </Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25 }}>
+                        <IconButton
+                          size="small"
+                          aria-label="Curtir comentário"
+                          onClick={() => handleToggleCommentLike(comment)}
+                          color={comment.is_liked ? 'error' : 'default'}
+                          sx={{ p: 0.25 }}
+                        >
+                          {comment.is_liked ? <FavoriteIcon sx={{ fontSize: 14 }} /> : <FavoriteBorderIcon sx={{ fontSize: 14 }} />}
+                        </IconButton>
+                        {Number(comment.likes_count) > 0 && (
+                          <Typography variant="caption" color="text.secondary" className="mtl-mono" sx={{ fontSize: '0.7rem' }}>
+                            {comment.likes_count}
+                          </Typography>
+                        )}
+                      </Box>
                     </Box>
                   </Box>
                 ))
               )}
+            </Box>
+          )}
+
+          {mentionSuggestions.length > 0 && (
+            <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mb: 1 }}>
+              {mentionSuggestions.map((u) => (
+                <Chip
+                  key={u.id}
+                  size="small"
+                  avatar={<Avatar src={u.avatar_url}>{u.username?.charAt(0).toUpperCase()}</Avatar>}
+                  label={`@${u.username}`}
+                  clickable
+                  onClick={() => insertMention(u.username)}
+                />
+              ))}
             </Box>
           )}
 
@@ -491,7 +568,7 @@ function ReviewCard({ review }) {
               size="small"
               placeholder="Escreva um comentário... (use @usuario para mencionar)"
               value={newComment}
-              onChange={(e) => setNewComment(e.target.value)}
+              onChange={(e) => handleCommentChange(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();

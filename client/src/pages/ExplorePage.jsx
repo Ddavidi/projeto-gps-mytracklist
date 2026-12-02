@@ -511,6 +511,7 @@ export default function ExplorePage() {
                         component="img"
                         src={album.imageUrl}
                         alt={album.name}
+                        loading="lazy"
                         className="mtl-cover-img"
                         sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       />

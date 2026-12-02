@@ -646,6 +646,20 @@ export class UserController {
   async getUserReviews(userId: number, requesterId?: number) {
     try {
       const isOwner = requesterId === userId;
+      if (!isOwner && requesterId) {
+        const blocked = await this.db.get(
+          'SELECT id FROM user_blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)',
+          [requesterId, userId, userId, requesterId]
+        );
+        if (blocked) {
+          return {
+            success: true,
+            reviews: [],
+            reviewsCount: 0,
+            isBlocked: true,
+          };
+        }
+      }
       if (!isOwner) {
         const target = await this.db.get('SELECT is_private FROM users WHERE id = ?', [userId]);
         if (target && Boolean(target.is_private)) {
@@ -975,5 +989,56 @@ export class UserController {
       console.error('Erro ao excluir conta:', error);
       return { success: false, message: 'Falha ao excluir conta.' };
     }
+  }
+
+  /**
+   * Importa avaliações em lote (backup JSON do MyTrackList ou CSV).
+   */
+  async importUserReviews(userId: number, items: any[]) {
+    if (!Array.isArray(items) || items.length === 0) {
+      return { success: false, message: 'Nenhuma avaliação encontrada para importar.' };
+    }
+    const batch = items.slice(0, 500);
+    let imported = 0;
+    let skipped = 0;
+
+    for (const raw of batch) {
+      const itemId = String(raw?.item_id || raw?.itemId || '').trim();
+      const itemType = String(raw?.item_type || raw?.itemType || 'album').trim().toLowerCase();
+      const rating = Number(raw?.rating);
+      if (!itemId || !['track', 'album', 'artist'].includes(itemType) || Number.isNaN(rating) || rating < 0 || rating > 10) {
+        skipped++;
+        continue;
+      }
+
+      const itemName = raw?.item_name || raw?.itemName || null;
+      const itemImageUrl = raw?.item_image_url || raw?.itemImageUrl || null;
+      const reviewText = raw?.review_text ?? raw?.reviewText ?? '';
+      const listenedAt = raw?.listened_at || raw?.listenedAt || null;
+      const visibility = ['public', 'close_friends', 'private'].includes(raw?.visibility) ? raw.visibility : 'public';
+
+      try {
+        const existing = await this.db.get(
+          'SELECT id FROM reviews WHERE "userId" = ? AND item_id = ? AND item_type = ?',
+          [userId, itemId, itemType]
+        );
+        if (existing) {
+          await this.db.run(
+            'UPDATE reviews SET rating = ?, review_text = ?, item_name = COALESCE(?, item_name), item_image_url = COALESCE(?, item_image_url), listened_at = COALESCE(?, listened_at), visibility = ?, "updatedAt" = CURRENT_TIMESTAMP WHERE id = ?',
+            [Math.round(rating), String(reviewText), itemName, itemImageUrl, listenedAt, visibility, existing.id]
+          );
+        } else {
+          await this.db.run(
+            'INSERT INTO reviews ("userId", item_id, item_type, item_name, item_image_url, rating, review_text, listened_at, visibility, "createdAt", "updatedAt") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)',
+            [userId, itemId, itemType, itemName, itemImageUrl, Math.round(rating), String(reviewText), listenedAt, visibility]
+          );
+        }
+        imported++;
+      } catch {
+        skipped++;
+      }
+    }
+
+    return { success: true, imported, skipped };
   }
 }

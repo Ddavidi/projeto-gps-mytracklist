@@ -81,6 +81,7 @@ export default function ForYouRecommendations() {
                       component="img"
                       src={item.item_image_url}
                       alt={item.item_name}
+                      loading="lazy"
                       sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                     />
                   ) : (

@@ -151,3 +151,13 @@ export const getPublicReview = async (reviewId) => {
   const response = await api.get(`/public/reviews/${reviewId}`);
   return response.data;
 };
+
+export const likeComment = async (commentId) => {
+  const response = await api.post(`/reviews/comments/${commentId}/like`);
+  return response.data;
+};
+
+export const unlikeComment = async (commentId) => {
+  const response = await api.delete(`/reviews/comments/${commentId}/like`);
+  return response.data;
+};

@@ -78,6 +78,7 @@ export function createUserRouter(userController: UserController): Router {
         reviews: result.reviews,
         reviewsCount: (result as any).reviewsCount ?? (result.reviews?.length || 0),
         isPrivateLocked: Boolean((result as any).isPrivateLocked),
+        isBlocked: Boolean((result as any).isBlocked),
       });
     } else {
       res.status(500).json({ error: result.message });
@@ -132,6 +133,24 @@ export function createUserRouter(userController: UserController): Router {
     const result = await userController.exportUserData(req.user!.userId);
     if (result.success) res.json(result.exportData);
     else res.status(500).json({ error: result.message });
+  });
+
+  /**
+   * POST /users/me/import-reviews
+   * Importa avaliações de um backup JSON do MyTrackList ou CSV convertido.
+   */
+  router.post('/me/import-reviews', async (req: Request, res: Response) => {
+    const reviews = Array.isArray(req.body?.reviews) ? req.body.reviews : [];
+    const result = await userController.importUserReviews(req.user!.userId, reviews);
+    if (result.success) {
+      res.json({
+        message: `${result.imported} avaliação(ões) importada(s) com sucesso!`,
+        imported: result.imported,
+        skipped: result.skipped,
+      });
+    } else {
+      res.status(400).json({ error: result.message });
+    }
   });
 
   /**

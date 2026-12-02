@@ -121,3 +121,9 @@ export const getRateSuggestions = async () => {
   const response = await api.get('/spotify/me/rate-suggestions');
   return response.data;
 };
+
+/** Amigos seguidos que estão ouvindo música agora (ou recentemente) no Spotify. */
+export const getFriendsNowPlaying = async () => {
+  const response = await api.get('/spotify/friends-now-playing');
+  return response.data;
+};
