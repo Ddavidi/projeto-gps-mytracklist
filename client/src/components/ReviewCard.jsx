@@ -33,6 +33,7 @@ import { getReviewComments, addReviewComment, likeComment, unlikeComment } from 
 import { reportContent } from '../services/social';
 import { useAuth } from '../context/AuthContext';
 import RichTextMentions from './RichTextMentions';
+import MentionTextField from './MentionTextField';
 import { formatDateShort, formatDateTime } from '../utils/date';
 import PlayButton from './PlayButton';
 import ShareCardModal from './ShareCardModal';
@@ -63,7 +64,6 @@ function ReviewCard({ review }) {
   const [reportReason, setReportReason] = useState('');
   const [reportSending, setReportSending] = useState(false);
   const [reportDone, setReportDone] = useState(false);
-  const [mentionSuggestions, setMentionSuggestions] = useState([]);
 
   useEffect(() => {
     setLiked(Boolean(review.is_liked));
@@ -125,7 +125,6 @@ function ReviewCard({ review }) {
     try {
       await addReviewComment(review.id, newComment);
       setNewComment('');
-      setMentionSuggestions([]);
       const data = await getReviewComments(review.id);
       setComments(data || []);
       setCommentsCount((prev) => prev + 1);
@@ -153,26 +152,6 @@ function ReviewCard({ review }) {
         prev.map((c) => (c.id === comment.id ? comment : c))
       );
     }
-  };
-
-  const handleCommentChange = async (value) => {
-    setNewComment(value);
-    const match = value.match(/@([a-zA-Z0-9_]{2,20})$/);
-    if (!match) {
-      setMentionSuggestions([]);
-      return;
-    }
-    try {
-      const res = await api.get(`/users/search?q=${encodeURIComponent(match[1])}`);
-      setMentionSuggestions((res.data || []).slice(0, 4));
-    } catch {
-      setMentionSuggestions([]);
-    }
-  };
-
-  const insertMention = (uname) => {
-    setNewComment((prev) => prev.replace(/@([a-zA-Z0-9_]{2,20})$/, `@${uname} `));
-    setMentionSuggestions([]);
   };
 
   const itemType = review.item_type || 'track';
@@ -547,34 +526,14 @@ function ReviewCard({ review }) {
             </Box>
           )}
 
-          {mentionSuggestions.length > 0 && (
-            <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mb: 1 }}>
-              {mentionSuggestions.map((u) => (
-                <Chip
-                  key={u.id}
-                  size="small"
-                  avatar={<Avatar src={u.avatar_url}>{u.username?.charAt(0).toUpperCase()}</Avatar>}
-                  label={`@${u.username}`}
-                  clickable
-                  onClick={() => insertMention(u.username)}
-                />
-              ))}
-            </Box>
-          )}
-
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-            <TextField
+            <MentionTextField
               fullWidth
               size="small"
-              placeholder="Escreva um comentário... (use @usuario para mencionar)"
+              placeholder="Escreva um comentário... (digite @ para mencionar)"
               value={newComment}
-              onChange={(e) => handleCommentChange(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSendComment();
-                }
-              }}
+              onChange={setNewComment}
+              onSubmitEnter={handleSendComment}
             />
             <IconButton color="primary" onClick={handleSendComment} disabled={!newComment.trim()} aria-label="Enviar comentário">
               <SendIcon fontSize="small" />

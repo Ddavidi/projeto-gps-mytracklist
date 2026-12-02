@@ -64,3 +64,28 @@ export const addRoundMessage = async (clubId, roundId, content) => {
   const res = await api.post(`/clubs/${clubId}/rounds/${roundId}/messages`, { content });
   return res.data;
 };
+
+export const getSecretSanta = async (clubId) => {
+  const res = await api.get(`/clubs/${clubId}/secret-santa`);
+  return res.data;
+};
+
+export const startSecretSanta = async (clubId, { title, durationDays, allowGuesses }) => {
+  const res = await api.post(`/clubs/${clubId}/secret-santa`, { title, durationDays, allowGuesses });
+  return res.data;
+};
+
+export const pickSecretSantaAlbum = async (clubId, payload) => {
+  const res = await api.post(`/clubs/${clubId}/secret-santa/pick`, payload);
+  return res.data;
+};
+
+export const submitSecretSantaGuess = async (clubId, guessedUserId) => {
+  const res = await api.post(`/clubs/${clubId}/secret-santa/guess`, { guessedUserId });
+  return res.data;
+};
+
+export const revealSecretSanta = async (clubId) => {
+  const res = await api.post(`/clubs/${clubId}/secret-santa/reveal`);
+  return res.data;
+};

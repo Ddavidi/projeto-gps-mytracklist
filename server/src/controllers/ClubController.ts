@@ -651,6 +651,425 @@ export class ClubController {
       }
     }
 
+    // Revela automaticamente qualquer Amigo Oculto cujo prazo já venceu
+    const expiredSantas = await this.db.all(
+      `SELECT id, club_id FROM club_secret_santas WHERE status = 'listening' AND reveal_at <= ?`,
+      [nowMs]
+    );
+    for (const s of expiredSantas || []) {
+      await this.revealSecretSantaInternal(Number(s.id), Number(s.club_id));
+    }
+
     return { advanced, reminders };
+  }
+
+  // =====================
+  // Amigo Oculto da Música (Secret Santa)
+  // =====================
+
+  /**
+   * Inicia um novo Amigo Oculto no clube:
+   * - Sorteia pares sem ponto fixo (ninguém tira a si mesmo)
+   * - Permite configurar prazo (durationDays) e se haverá etapa de chutes (allowGuesses)
+   */
+  async startSecretSanta(
+    clubId: number,
+    requesterId: number,
+    options: { title?: string; durationDays?: number; allowGuesses?: boolean } = {}
+  ) {
+    const club = await this.db.get('SELECT * FROM album_clubs WHERE id = ?', [clubId]);
+    if (!club) return { success: false, status: 404, message: 'Clube não encontrado.' };
+
+    const membership = await this.db.get(
+      'SELECT role FROM album_club_members WHERE club_id = ? AND user_id = ?',
+      [clubId, requesterId]
+    );
+    if (!membership) return { success: false, status: 403, message: 'Você não faz parte deste clube.' };
+
+    const active = await this.db.get(
+      `SELECT id FROM club_secret_santas WHERE club_id = ? AND status != 'revealed'`,
+      [clubId]
+    );
+    if (active) {
+      return { success: false, status: 400, message: 'Já existe um Amigo Oculto em andamento neste clube.' };
+    }
+
+    const members = await this.db.all(
+      'SELECT user_id FROM album_club_members WHERE club_id = ?',
+      [clubId]
+    );
+    const userIds = (members || []).map((m: any) => Number(m.user_id));
+    if (userIds.length < 2) {
+      return { success: false, status: 400, message: 'É preciso ter pelo menos 2 membros no clube para sortear o Amigo Oculto.' };
+    }
+
+    // Embaralha (Fisher-Yates) e cria ciclo: i -> (i + 1) % n (garante que ninguém tira a si mesmo)
+    const shuffled = [...userIds];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = crypto.randomInt(0, i + 1);
+      const tmp = shuffled[i]!;
+      shuffled[i] = shuffled[j]!;
+      shuffled[j] = tmp;
+    }
+
+    const days = Math.min(30, Math.max(1, Number(options.durationDays) || 7));
+    const revealAt = Date.now() + days * 24 * 60 * 60 * 1000;
+    const allowGuesses = options.allowGuesses !== false;
+    const title = String(options.title || 'Amigo Oculto Musical').trim().slice(0, 80) || 'Amigo Oculto Musical';
+
+    const santaRes = await this.db.run(
+      'INSERT INTO club_secret_santas (club_id, title, status, allow_guesses, reveal_at, created_by) VALUES (?, ?, ?, ?, ?, ?)',
+      [clubId, title, 'picking', allowGuesses, revealAt, requesterId]
+    );
+    const santaId = Number(santaRes.lastInsertRowid);
+
+    for (let i = 0; i < shuffled.length; i++) {
+      const giverId = shuffled[i];
+      const receiverId = shuffled[(i + 1) % shuffled.length];
+      await this.db.run(
+        'INSERT INTO club_secret_santa_pairs (santa_id, giver_id, receiver_id) VALUES (?, ?, ?)',
+        [santaId, giverId, receiverId]
+      );
+    }
+
+    for (const uid of userIds) {
+      if (uid === requesterId) continue;
+      await createNotification(this.db, {
+        userId: uid,
+        actorId: requesterId,
+        type: 'secret_santa_update',
+        referenceId: clubId,
+        data: {
+          club_name: club.name,
+          title: `🎁 ${title}`,
+          body: `O sorteio do Amigo Oculto em "${club.name}" foi feito! Abra para ver quem você tirou e escolher o álbum.`,
+        },
+      });
+    }
+
+    return { success: true, santaId };
+  }
+
+  /**
+   * O participante escolhe o álbum de presente para quem tirou (+ recado anônimo opcional).
+   * Quando o último participante escolher, libera automaticamente a fase 'listening'!
+   */
+  async pickSecretSantaAlbum(
+    clubId: number,
+    userId: number,
+    pick: AlbumPickInput & { giftNote?: string }
+  ) {
+    const santa = await this.db.get(
+      `SELECT * FROM club_secret_santas WHERE club_id = ? ORDER BY id DESC LIMIT 1`,
+      [clubId]
+    );
+    if (!santa || santa.status !== 'picking') {
+      return { success: false, status: 400, message: 'Não há sorteio na fase de escolha neste clube.' };
+    }
+
+    const pair = await this.db.get(
+      'SELECT * FROM club_secret_santa_pairs WHERE santa_id = ? AND giver_id = ?',
+      [santa.id, userId]
+    );
+    if (!pair) return { success: false, status: 403, message: 'Você não participa desta edição do Amigo Oculto.' };
+
+    const albumId = String(pick.albumId || '').trim();
+    const albumName = String(pick.albumName || '').trim();
+    if (!albumId || !albumName) {
+      return { success: false, status: 400, message: 'Selecione um álbum válido.' };
+    }
+
+    await this.db.run(
+      'UPDATE club_secret_santa_pairs SET album_id = ?, album_name = ?, album_artist = ?, album_image_url = ?, gift_note = ? WHERE id = ?',
+      [albumId, albumName, pick.albumArtist || '', pick.albumImageUrl || '', String(pick.giftNote || '').trim().slice(0, 240), pair.id]
+    );
+
+    // Verifica se TODOS já escolheram -> se sim, avança automaticamente para 'listening'
+    const pending = await this.db.get(
+      `SELECT COUNT(*) as cnt FROM club_secret_santa_pairs WHERE santa_id = ? AND (album_id IS NULL OR album_id = '')`,
+      [santa.id]
+    );
+    let startedListening = false;
+    if (Number(pending?.cnt || 0) === 0) {
+      await this.db.run(`UPDATE club_secret_santas SET status = 'listening' WHERE id = ?`, [santa.id]);
+      startedListening = true;
+
+      const club = await this.db.get('SELECT name FROM album_clubs WHERE id = ?', [clubId]);
+      const allPairs = await this.db.all('SELECT receiver_id FROM club_secret_santa_pairs WHERE santa_id = ?', [santa.id]);
+      for (const p of allPairs || []) {
+        if (Number(p.receiver_id) === userId) continue;
+        await createNotification(this.db, {
+          userId: Number(p.receiver_id),
+          actorId: userId,
+          type: 'secret_santa_update',
+          referenceId: clubId,
+          data: {
+            club_name: club?.name || '',
+            title: '🎧 Seu álbum secreto chegou!',
+            body: `Todos escolheram em "${club?.name || ''}"! Veja o álbum que você ganhou para ouvir e avaliar.`,
+          },
+        });
+      }
+    }
+
+    return { success: true, startedListening };
+  }
+
+  /**
+   * Na fase 'listening' (se allow_guesses = true), após avaliar o álbum recebido,
+   * o participante pode chutar quem escolheu aquele álbum para ele.
+   */
+  async submitSecretSantaGuess(clubId: number, userId: number, guessedUserId: number) {
+    const santa = await this.db.get(
+      `SELECT * FROM club_secret_santas WHERE club_id = ? ORDER BY id DESC LIMIT 1`,
+      [clubId]
+    );
+    if (!santa || santa.status !== 'listening') {
+      return { success: false, status: 400, message: 'Os chutes só podem ser enviados durante a fase de audição.' };
+    }
+    if (!Boolean(santa.allow_guesses)) {
+      return { success: false, status: 400, message: 'A etapa de chutes está desativada neste Amigo Oculto.' };
+    }
+    if (guessedUserId === userId) {
+      return { success: false, status: 400, message: 'Você não pode chutar a si mesmo.' };
+    }
+
+    const myReceivedPair = await this.db.get(
+      'SELECT * FROM club_secret_santa_pairs WHERE santa_id = ? AND receiver_id = ?',
+      [santa.id, userId]
+    );
+    if (!myReceivedPair) {
+      return { success: false, status: 403, message: 'Você não participa desta edição.' };
+    }
+
+    const hasReviewed = await this.db.get(
+      `SELECT id FROM reviews WHERE "userId" = ? AND item_id = ? AND item_type = 'album'`,
+      [userId, myReceivedPair.album_id]
+    );
+    if (!hasReviewed) {
+      return { success: false, status: 400, message: 'Avalie o álbum que você recebeu antes de chutar quem recomendou!' };
+    }
+
+    const validCandidate = await this.db.get(
+      'SELECT id FROM club_secret_santa_pairs WHERE santa_id = ? AND giver_id = ?',
+      [santa.id, guessedUserId]
+    );
+    if (!validCandidate) {
+      return { success: false, status: 400, message: 'Escolha um participante válido deste Amigo Oculto.' };
+    }
+
+    await this.db.run(
+      'UPDATE club_secret_santa_pairs SET guessed_giver_id = ? WHERE id = ?',
+      [guessedUserId, myReceivedPair.id]
+    );
+    return { success: true };
+  }
+
+  private async revealSecretSantaInternal(santaId: number, clubId: number, actorId?: number) {
+    await this.db.run(`UPDATE club_secret_santas SET status = 'revealed' WHERE id = ?`, [santaId]);
+    const club = await this.db.get('SELECT name, creator_id FROM album_clubs WHERE id = ?', [clubId]);
+    const pairs = await this.db.all('SELECT receiver_id FROM club_secret_santa_pairs WHERE santa_id = ?', [santaId]);
+    const sender = actorId || Number(club?.creator_id || 0);
+    for (const p of pairs || []) {
+      const uid = Number(p.receiver_id);
+      if (uid === sender) continue;
+      await createNotification(this.db, {
+        userId: uid,
+        actorId: sender || uid,
+        type: 'secret_santa_update',
+        referenceId: clubId,
+        data: {
+          club_name: club?.name || '',
+          title: '🎉 Amigo Oculto Revelado!',
+          body: `Chegou a hora! Veja quem recomendou seu álbum e as notas de todo mundo em "${club?.name || ''}".`,
+        },
+      });
+    }
+  }
+
+  async revealSecretSanta(clubId: number, requesterId: number) {
+    const santa = await this.db.get(
+      `SELECT * FROM club_secret_santas WHERE club_id = ? ORDER BY id DESC LIMIT 1`,
+      [clubId]
+    );
+    if (!santa) return { success: false, status: 404, message: 'Nenhum Amigo Oculto encontrado.' };
+    if (santa.status === 'revealed') return { success: true, alreadyRevealed: true };
+
+    const owner = await this.isOwner(clubId, requesterId);
+    const expired = Date.now() >= Number(santa.reveal_at);
+    if (!owner && !expired) {
+      return { success: false, status: 403, message: 'Apenas o criador do clube pode revelar antes do prazo.' };
+    }
+
+    await this.revealSecretSantaInternal(Number(santa.id), clubId, requesterId);
+    return { success: true };
+  }
+
+  async getSecretSanta(clubId: number, requesterId: number) {
+    const membership = await this.db.get(
+      'SELECT role FROM album_club_members WHERE club_id = ? AND user_id = ?',
+      [clubId, requesterId]
+    );
+    if (!membership) return { success: false, status: 403, message: 'Você não faz parte deste clube.' };
+
+    const santa = await this.db.get(
+      `SELECT * FROM club_secret_santas WHERE club_id = ? ORDER BY id DESC LIMIT 1`,
+      [clubId]
+    );
+    if (!santa) return { success: true, secretSanta: null };
+
+    // Auto-revelação se o prazo já passou na fase listening
+    if (santa.status === 'listening' && Date.now() >= Number(santa.reveal_at)) {
+      await this.revealSecretSantaInternal(Number(santa.id), clubId);
+      santa.status = 'revealed';
+    }
+
+    const pairs = await this.db.all(
+      `SELECT p.*,
+              ug.username as giver_username, ug.name as giver_name, ug.avatar_url as giver_avatar,
+              ur.username as receiver_username, ur.name as receiver_name, ur.avatar_url as receiver_avatar,
+              uguess.username as guessed_username
+       FROM club_secret_santa_pairs p
+       JOIN users ug ON ug.id = p.giver_id
+       JOIN users ur ON ur.id = p.receiver_id
+       LEFT JOIN users uguess ON uguess.id = p.guessed_giver_id
+       WHERE p.santa_id = ?
+       ORDER BY p.id ASC`,
+      [santa.id]
+    );
+
+    const participantIds = (pairs || []).map((p: any) => Number(p.receiver_id));
+    const reviewMap = new Map<string, any>();
+    if (participantIds.length > 0 && santa.status !== 'picking') {
+      const albumIds = [...new Set((pairs || []).map((p: any) => p.album_id).filter(Boolean))];
+      if (albumIds.length > 0) {
+        const uPlace = participantIds.map(() => '?').join(', ');
+        const aPlace = albumIds.map(() => '?').join(', ');
+        const revs = await this.db.all(
+          `SELECT "userId" as user_id, item_id, rating, review_text
+           FROM reviews
+           WHERE item_type = 'album' AND "userId" IN (${uPlace}) AND item_id IN (${aPlace})`,
+          [...participantIds, ...albumIds]
+        );
+        for (const r of revs || []) {
+          reviewMap.set(`${r.user_id}:${r.item_id}`, r);
+        }
+      }
+    }
+
+    const myGivenPair = (pairs || []).find((p: any) => Number(p.giver_id) === requesterId) || null;
+    const myReceivedPair = (pairs || []).find((p: any) => Number(p.receiver_id) === requesterId) || null;
+
+    const myAssignment = myGivenPair
+      ? {
+          receiver_id: Number(myGivenPair.receiver_id),
+          receiver_username: myGivenPair.receiver_username,
+          receiver_name: myGivenPair.receiver_name,
+          receiver_avatar: myGivenPair.receiver_avatar,
+          album_id: myGivenPair.album_id || null,
+          album_name: myGivenPair.album_name || null,
+          album_artist: myGivenPair.album_artist || null,
+          album_image_url: myGivenPair.album_image_url || null,
+          gift_note: myGivenPair.gift_note || '',
+        }
+      : null;
+
+    // Durante 'listening', retorna o álbum recebido SEM expor quem deu!
+    const myReceivedReview =
+      myReceivedPair && myReceivedPair.album_id
+        ? reviewMap.get(`${requesterId}:${myReceivedPair.album_id}`) || null
+        : null;
+
+    const myGift =
+      santa.status !== 'picking' && myReceivedPair
+        ? {
+            album_id: myReceivedPair.album_id,
+            album_name: myReceivedPair.album_name,
+            album_artist: myReceivedPair.album_artist,
+            album_image_url: myReceivedPair.album_image_url,
+            gift_note: myReceivedPair.gift_note || '',
+            my_review: myReceivedReview
+              ? { rating: Number(myReceivedReview.rating), review_text: myReceivedReview.review_text || '' }
+              : null,
+            guessed_giver_id: myReceivedPair.guessed_giver_id ? Number(myReceivedPair.guessed_giver_id) : null,
+            guessed_username: myReceivedPair.guessed_username || null,
+          }
+        : null;
+
+    const participants = (pairs || []).map((p: any) => {
+      const recvRev = p.album_id ? reviewMap.get(`${p.receiver_id}:${p.album_id}`) : null;
+      return {
+        user_id: Number(p.giver_id),
+        username: p.giver_username,
+        name: p.giver_name,
+        avatar_url: p.giver_avatar,
+        has_picked: Boolean(p.album_id),
+        has_reviewed: Boolean(
+          (pairs || []).find((x: any) => Number(x.receiver_id) === Number(p.giver_id) && x.album_id && reviewMap.has(`${x.receiver_id}:${x.album_id}`))
+        ),
+        has_guessed: Boolean(
+          (pairs || []).find((x: any) => Number(x.receiver_id) === Number(p.giver_id) && x.guessed_giver_id)
+        ),
+        _hasRevSelf: Boolean(recvRev),
+      };
+    }).map(({ _hasRevSelf, ...rest }: any) => rest);
+
+    // Revelação completa (SOMENTE quando status === 'revealed')
+    let revealedPairs: any[] | null = null;
+    let awards: any = null;
+    if (santa.status === 'revealed') {
+      revealedPairs = (pairs || []).map((p: any) => {
+        const rev = p.album_id ? reviewMap.get(`${p.receiver_id}:${p.album_id}`) || null : null;
+        const guessedCorrect =
+          Boolean(santa.allow_guesses) &&
+          Boolean(p.guessed_giver_id) &&
+          Number(p.guessed_giver_id) === Number(p.giver_id);
+        return {
+          giver_id: Number(p.giver_id),
+          giver_username: p.giver_username,
+          giver_avatar: p.giver_avatar,
+          receiver_id: Number(p.receiver_id),
+          receiver_username: p.receiver_username,
+          receiver_avatar: p.receiver_avatar,
+          album_id: p.album_id,
+          album_name: p.album_name,
+          album_artist: p.album_artist,
+          album_image_url: p.album_image_url,
+          gift_note: p.gift_note || '',
+          rating: rev ? Number(rev.rating) : null,
+          review_text: rev?.review_text || '',
+          guessed_username: p.guessed_username || null,
+          guess_correct: guessedCorrect,
+        };
+      });
+
+      const rated = revealedPairs.filter((p) => p.rating !== null);
+      const bestCurator =
+        rated.length > 0
+          ? [...rated].sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1))[0]
+          : null;
+      const bestDetectives = revealedPairs
+        .filter((p) => p.guess_correct)
+        .map((p) => p.receiver_username);
+
+      awards = { bestCurator, bestDetectives };
+    }
+
+    return {
+      success: true,
+      secretSanta: {
+        id: santa.id,
+        title: santa.title,
+        status: santa.status,
+        allow_guesses: Boolean(santa.allow_guesses),
+        reveal_at: Number(santa.reveal_at),
+        is_owner: await this.isOwner(clubId, requesterId),
+        participants,
+        myAssignment,
+        myGift,
+        revealedPairs,
+        awards,
+      },
+    };
   }
 }

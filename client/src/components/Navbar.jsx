@@ -66,6 +66,7 @@ function notificationLink(n) {
   if (n.type === 'listen_later_reminder') return '/profile?tab=listen-later';
   if (n.type === 'list_invite' && n.reference_id) return `/lists/${n.reference_id}`;
   if ((n.type === 'club_invite' || n.type === 'club_new_week' || n.type === 'club_pick_reminder') && n.reference_id) return `/clubs/${n.reference_id}`;
+  if (n.type === 'secret_santa_update' && n.reference_id) return `/clubs/${n.reference_id}?tab=secret-santa`;
   if (n.type === 'mention' && n.reference_id) return `/review/${n.reference_id}`;
   if (n.type === 'friend_reviewed_saved' && n.data?.item_id) return `${ITEM_PATH[n.data.item_type] || '/album/'}${n.data.item_id}`;
   return `/user/${n.actor_username}`;
@@ -115,6 +116,8 @@ function notificationText(n) {
           Faltam menos de 24h para a virada da semana em <b>{n.data?.club_name}</b>. Escolha seu álbum!
         </>
       );
+    case 'secret_santa_update':
+      return <>{n.data?.body || `Novidade no Amigo Oculto de ${n.data?.club_name || 'seu clube'}.`}</>;
     case 'listen_later_reminder': {
       const count = Number(n.data?.count || 1);
       return (

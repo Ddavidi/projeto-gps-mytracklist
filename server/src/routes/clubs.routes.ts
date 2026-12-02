@@ -160,5 +160,61 @@ export function createClubRouter(clubController: ClubController, spotifyService:
     else res.status((result as any).status || 400).json({ error: (result as any).message });
   });
 
+  // =====================
+  // Amigo Oculto Musical
+  // =====================
+
+  router.get('/:id/secret-santa', async (req: Request, res: Response) => {
+    const clubId = Number(req.params.id);
+    if (isNaN(clubId)) return res.status(400).json({ error: 'ID inválido.' });
+    const result = await clubController.getSecretSanta(clubId, req.user!.userId);
+    if (result.success) res.json(result);
+    else res.status((result as any).status || 400).json({ error: (result as any).message });
+  });
+
+  router.post('/:id/secret-santa', async (req: Request, res: Response) => {
+    const clubId = Number(req.params.id);
+    if (isNaN(clubId)) return res.status(400).json({ error: 'ID inválido.' });
+    const result = await clubController.startSecretSanta(clubId, req.user!.userId, {
+      title: req.body?.title,
+      durationDays: req.body?.durationDays,
+      allowGuesses: req.body?.allowGuesses,
+    });
+    if (result.success) res.status(201).json(result);
+    else res.status((result as any).status || 400).json({ error: (result as any).message });
+  });
+
+  router.post('/:id/secret-santa/pick', async (req: Request, res: Response) => {
+    const clubId = Number(req.params.id);
+    if (isNaN(clubId)) return res.status(400).json({ error: 'ID inválido.' });
+    const result = await clubController.pickSecretSantaAlbum(clubId, req.user!.userId, {
+      albumId: req.body?.albumId,
+      albumName: req.body?.albumName,
+      albumArtist: req.body?.albumArtist,
+      albumImageUrl: req.body?.albumImageUrl,
+      giftNote: req.body?.giftNote,
+    });
+    if (result.success) res.json(result);
+    else res.status((result as any).status || 400).json({ error: (result as any).message });
+  });
+
+  router.post('/:id/secret-santa/guess', async (req: Request, res: Response) => {
+    const clubId = Number(req.params.id);
+    if (isNaN(clubId)) return res.status(400).json({ error: 'ID inválido.' });
+    const guessedUserId = Number(req.body?.guessedUserId);
+    if (isNaN(guessedUserId)) return res.status(400).json({ error: 'Usuário inválido.' });
+    const result = await clubController.submitSecretSantaGuess(clubId, req.user!.userId, guessedUserId);
+    if (result.success) res.json(result);
+    else res.status((result as any).status || 400).json({ error: (result as any).message });
+  });
+
+  router.post('/:id/secret-santa/reveal', async (req: Request, res: Response) => {
+    const clubId = Number(req.params.id);
+    if (isNaN(clubId)) return res.status(400).json({ error: 'ID inválido.' });
+    const result = await clubController.revealSecretSanta(clubId, req.user!.userId);
+    if (result.success) res.json(result);
+    else res.status((result as any).status || 400).json({ error: (result as any).message });
+  });
+
   return router;
 }

@@ -23,7 +23,8 @@ export type NotificationType =
   | 'mention'
   | 'club_invite'
   | 'club_new_week'
-  | 'club_pick_reminder';
+  | 'club_pick_reminder'
+  | 'secret_santa_update';
 
 export interface NewNotification {
   userId: number;
@@ -264,6 +265,12 @@ export function describeNotification(type: string, actorName: string, data: any 
         title: 'Escolha seu álbum no Clube!',
         body: `Faltam menos de 24h para a virada da semana em "${data.club_name || ''}". Escolha seu álbum para não ser pulado!`,
         url: referenceId ? `/clubs/${referenceId}` : '/clubs',
+      };
+    case 'secret_santa_update':
+      return {
+        title: String(data.title || 'Amigo Oculto Musical'),
+        body: String(data.body || `Novidade no Amigo Oculto do clube "${data.club_name || ''}"!`),
+        url: referenceId ? `/clubs/${referenceId}?tab=secret-santa` : '/clubs',
       };
     case 'listen_later_reminder':
       return {

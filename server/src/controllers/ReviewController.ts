@@ -139,6 +139,13 @@ export class ReviewController {
       } catch (err) {
         console.error('Falha ao avisar seguidores:', err);
       }
+      if (reviewText && visibility !== 'private') {
+        try {
+          await notifyMentions(this.db, reviewText, userId, Number(result.lastInsertRowid));
+        } catch (err) {
+          console.error('Falha ao notificar menções na review:', err);
+        }
+      }
       return { success: true, reviewId: result.lastInsertRowid };
     } catch (error: any) {
       if (

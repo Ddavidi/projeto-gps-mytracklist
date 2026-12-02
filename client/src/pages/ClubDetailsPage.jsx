@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Container,
   Box,
@@ -24,6 +24,8 @@ import {
   DialogContent,
   DialogActions,
   MenuItem,
+  Tabs,
+  Tab,
   alpha,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -42,6 +44,7 @@ import SendIcon from '@mui/icons-material/Send';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import PersonRemoveOutlinedIcon from '@mui/icons-material/PersonRemoveOutlined';
+import CardGiftcardRoundedIcon from '@mui/icons-material/CardGiftcardRounded';
 import {
   getClubDetails,
   updateClub,
@@ -60,6 +63,8 @@ import { formatDate, formatDateTime } from '../utils/date';
 import { hapticSuccess } from '../utils/haptics';
 import { shareClubWeekCard } from '../utils/clubShareCard';
 import RichTextMentions from '../components/RichTextMentions';
+import MentionTextField from '../components/MentionTextField';
+import SecretSantaPanel from '../components/SecretSantaPanel';
 
 const MODE_INFO = {
   random_album: { label: 'Álbum Aleatório', hint: 'Toda semana o sistema sorteia um álbum inédito do Spotify para o grupo.' },
@@ -70,6 +75,16 @@ const MODE_INFO = {
 export default function ClubDetailsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get('tab') === 'secret-santa' ? 1 : 0;
+
+  const handleTabChange = (_event, nextTab) => {
+    if (nextTab === 1) {
+      setSearchParams({ tab: 'secret-santa' }, { replace: true });
+    } else {
+      setSearchParams({}, { replace: true });
+    }
+  };
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -367,6 +382,31 @@ export default function ClubDetailsPage() {
       {error && <Alert severity="error" sx={{ mb: 2.5 }}>{error}</Alert>}
       {info && <Alert severity="success" sx={{ mb: 2.5 }}>{info}</Alert>}
 
+      <Paper sx={{ mb: 3, borderRadius: 3, px: 1 }}>
+        <Tabs
+          value={activeTab}
+          onChange={handleTabChange}
+          variant="scrollable"
+          scrollButtons="auto"
+        >
+          <Tab
+            icon={<AlbumIcon fontSize="small" />}
+            iconPosition="start"
+            label="Álbum da Semana"
+            sx={{ textTransform: 'none', fontWeight: 700, minHeight: 52 }}
+          />
+          <Tab
+            icon={<CardGiftcardRoundedIcon fontSize="small" />}
+            iconPosition="start"
+            label="Amigo Oculto"
+            sx={{ textTransform: 'none', fontWeight: 700, minHeight: 52 }}
+          />
+        </Tabs>
+      </Paper>
+
+      {activeTab === 1 ? (
+        <SecretSantaPanel clubId={id} members={members} />
+      ) : (
       <Grid container spacing={3}>
         {/* Coluna Principal: Álbum da Semana + Comparativo */}
         <Grid size={{ xs: 12, md: 7 }}>
@@ -535,13 +575,13 @@ export default function ClubDetailsPage() {
                     ))
                   )}
                 </Box>
-                <Box component="form" onSubmit={handleSendMessage} sx={{ display: 'flex', gap: 1 }}>
-                  <TextField
+                <Box component="form" onSubmit={handleSendMessage} sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                  <MentionTextField
                     fullWidth
                     size="small"
-                    placeholder="Fale sobre o álbum da semana... (use @usuario)"
+                    placeholder="Fale sobre o álbum da semana... (digite @ para mencionar)"
                     value={newMessage}
-                    onChange={(e) => setNewMessage(e.target.value)}
+                    onChange={setNewMessage}
                   />
                   <IconButton type="submit" color="primary" disabled={sendingMsg || !newMessage.trim()}>
                     <SendIcon fontSize="small" />
@@ -736,6 +776,7 @@ export default function ClubDetailsPage() {
           </Paper>
         </Grid>
       </Grid>
+      )}
 
       {/* Dialog: Editar Clube (Dono) */}
       <Dialog open={editOpen} onClose={() => !savingEdit && setEditOpen(false)} maxWidth="xs" fullWidth>

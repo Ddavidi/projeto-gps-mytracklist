@@ -1,6 +1,7 @@
 import { ClubController } from '../src/controllers/ClubController';
 import { UserController } from '../src/controllers/UserController';
 import { AdminController } from '../src/controllers/AdminController';
+import { ReviewController } from '../src/controllers/ReviewController';
 import { IDatabase } from '../src/interfaces/IDatabase';
 import { createTestDatabase, resetDatabase } from './helpers/testDatabase';
 
@@ -9,6 +10,7 @@ describe('Clube do Álbum (3 modos) e Feedback', () => {
   let clubs: ClubController;
   let users: UserController;
   let admin: AdminController;
+  let reviews: ReviewController;
   let alice: number;
   let bob: number;
   let carol: number;
@@ -18,6 +20,7 @@ describe('Clube do Álbum (3 modos) e Feedback', () => {
     clubs = new ClubController(db);
     users = new UserController(db);
     admin = new AdminController(db);
+    reviews = new ReviewController(db);
   });
 
   beforeEach(async () => {
@@ -134,5 +137,70 @@ describe('Clube do Álbum (3 modos) e Feedback', () => {
     await db.run('UPDATE album_club_rounds SET ends_at = ? WHERE id = ?', [now - 1000, roundId]);
     const adv = await clubs.runWeeklyMaintenance(undefined, now);
     expect(adv.advanced).toBe(1);
+  });
+
+  it('Amigo Oculto da Música: sorteio sem auto-tira, anonimato, chute opcional após review e revelação com prêmios', async () => {
+    const created = await clubs.createClub(alice, 'Clube Secreto', '', 'rotation');
+    const clubId = Number(created.clubId);
+    await clubs.addMemberByUsername(clubId, alice, 'bob');
+    await clubs.addMemberByUsername(clubId, alice, 'carol');
+
+    // Inicia Amigo Oculto com etapa de chute ativada
+    const started = await clubs.startSecretSanta(clubId, alice, {
+      title: 'Amigo Oculto de Fim de Ano',
+      durationDays: 7,
+      allowGuesses: true,
+    });
+    expect(started.success).toBe(true);
+
+    // Fase 1: ninguém tira a si mesmo
+    const stateA1 = await clubs.getSecretSanta(clubId, alice);
+    const stateB1 = await clubs.getSecretSanta(clubId, bob);
+    const stateC1 = await clubs.getSecretSanta(clubId, carol);
+    expect(stateA1.secretSanta?.status).toBe('picking');
+    expect(stateA1.secretSanta?.myGiving?.receiver_user_id).not.toBe(alice);
+    expect(stateB1.secretSanta?.myGiving?.receiver_user_id).not.toBe(bob);
+    expect(stateC1.secretSanta?.myGiving?.receiver_user_id).not.toBe(carol);
+
+    // Cada um escolhe 1 álbum presente (último a escolher dispara fase 'listening')
+    await clubs.pickSecretSantaAlbum(clubId, alice, { albumId: 'gift-a', albumName: 'Presente A', giftNote: 'Dica A' });
+    await clubs.pickSecretSantaAlbum(clubId, bob, { albumId: 'gift-b', albumName: 'Presente B', giftNote: 'Dica B' });
+    const lastPick = await clubs.pickSecretSantaAlbum(clubId, carol, { albumId: 'gift-c', albumName: 'Presente C' });
+    expect(lastPick.success).toBe(true);
+    expect(lastPick.allPicked).toBe(true);
+
+    // Fase 2: escuta anônima — Alice vê o álbum recebido, mas NÃO vê quem deu
+    const stateA2 = await clubs.getSecretSanta(clubId, alice);
+    expect(stateA2.secretSanta?.status).toBe('listening');
+    expect(stateA2.secretSanta?.myReceiving?.album_id).toBeTruthy();
+    expect(stateA2.secretSanta?.myReceiving?.giver_user_id).toBeUndefined();
+    expect(stateA2.secretSanta?.revealedPairs).toEqual([]);
+
+    // Chute antes de avaliar o álbum deve ser bloqueado
+    const guessBeforeReview = await clubs.submitSecretSantaGuess(clubId, alice, bob);
+    expect(guessBeforeReview.success).toBe(false);
+
+    // Alice avalia o álbum recebido e agora pode chutar
+    const receivedAlbumId = stateA2.secretSanta!.myReceiving!.album_id;
+    await reviews.createReview(alice, 'album', receivedAlbumId, 9.5, 'Amei o presente!');
+    const guessAfterReview = await clubs.submitSecretSantaGuess(clubId, alice, bob);
+    expect(guessAfterReview.success).toBe(true);
+
+    // Fase 3: revelação pelo dono
+    const revealed = await clubs.revealSecretSanta(clubId, alice);
+    expect(revealed.success).toBe(true);
+
+    const stateA3 = await clubs.getSecretSanta(clubId, alice);
+    expect(stateA3.secretSanta?.status).toBe('revealed');
+    expect(stateA3.secretSanta?.revealedPairs?.length).toBe(3);
+    expect(stateA3.secretSanta?.awards?.bestCurator).toBeTruthy();
+
+    // Nova edição SEM etapa de chute (allowGuesses: false) deve rejeitar chutes
+    await clubs.startSecretSanta(clubId, alice, { title: 'Sem Chutes', durationDays: 5, allowGuesses: false });
+    await clubs.pickSecretSantaAlbum(clubId, alice, { albumId: 'g2-a', albumName: 'G2 A' });
+    await clubs.pickSecretSantaAlbum(clubId, bob, { albumId: 'g2-b', albumName: 'G2 B' });
+    await clubs.pickSecretSantaAlbum(clubId, carol, { albumId: 'g2-c', albumName: 'G2 C' });
+    const noGuess = await clubs.submitSecretSantaGuess(clubId, alice, bob);
+    expect(noGuess.success).toBe(false);
   });
 });

@@ -30,6 +30,7 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import StarIcon from '@mui/icons-material/Star';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import RatingInput from './RatingInput';
+import MentionTextField from './MentionTextField';
 import ShareCardModal from './ShareCardModal';
 import { getPublicReviewUrl } from '../utils/publicLinks';
 import { useAuth } from '../context/AuthContext';
@@ -658,14 +659,14 @@ function ReviewSection({ itemType, itemId, itemData = {}, onReviewSaved, trackAv
 
       {/* Formulário de Review Text */}
       <Box sx={{ mt: 1 }}>
-        <TextField
+        <MentionTextField
           label="Sua review (opcional)"
           multiline
           rows={3}
           fullWidth
           value={reviewText}
-          onChange={(e) => setReviewText(e.target.value)}
-          placeholder="Conte o que achou da produção, das letras ou momentos marcantes..."
+          onChange={setReviewText}
+          placeholder="Conte o que achou da produção, das letras ou mencione amigos com @..."
           variant="outlined"
           sx={{ mb: 1.5 }}
         />

@@ -529,6 +529,40 @@ export class ControllerFactory {
         )
       `);
       await database.exec(`
+        CREATE TABLE IF NOT EXISTS club_secret_santas (
+          id SERIAL PRIMARY KEY,
+          club_id INTEGER NOT NULL,
+          title TEXT NOT NULL DEFAULT 'Amigo Oculto Musical',
+          status TEXT NOT NULL DEFAULT 'picking',
+          allow_guesses BOOLEAN DEFAULT TRUE,
+          reveal_at BIGINT NOT NULL,
+          created_by INTEGER,
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          FOREIGN KEY (club_id) REFERENCES album_clubs (id) ON DELETE CASCADE,
+          FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+        )
+      `);
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS club_secret_santa_pairs (
+          id SERIAL PRIMARY KEY,
+          santa_id INTEGER NOT NULL,
+          giver_id INTEGER NOT NULL,
+          receiver_id INTEGER NOT NULL,
+          album_id TEXT,
+          album_name TEXT,
+          album_artist TEXT,
+          album_image_url TEXT,
+          gift_note TEXT,
+          guessed_giver_id INTEGER,
+          FOREIGN KEY (santa_id) REFERENCES club_secret_santas (id) ON DELETE CASCADE,
+          FOREIGN KEY (giver_id) REFERENCES users (id) ON DELETE CASCADE,
+          FOREIGN KEY (receiver_id) REFERENCES users (id) ON DELETE CASCADE,
+          FOREIGN KEY (guessed_giver_id) REFERENCES users (id) ON DELETE SET NULL,
+          UNIQUE (santa_id, giver_id),
+          UNIQUE (santa_id, receiver_id)
+        )
+      `);
+      await database.exec(`
         CREATE TABLE IF NOT EXISTS user_feedback (
           id SERIAL PRIMARY KEY,
           user_id INTEGER,
@@ -999,6 +1033,40 @@ export class ControllerFactory {
           FOREIGN KEY (club_id) REFERENCES album_clubs (id) ON DELETE CASCADE,
           FOREIGN KEY (round_id) REFERENCES album_club_rounds (id) ON DELETE CASCADE,
           FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        );
+      `);
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS club_secret_santas (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          club_id INTEGER NOT NULL,
+          title TEXT NOT NULL DEFAULT 'Amigo Oculto Musical',
+          status TEXT NOT NULL DEFAULT 'picking',
+          allow_guesses BOOLEAN DEFAULT 1,
+          reveal_at INTEGER NOT NULL,
+          created_by INTEGER,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (club_id) REFERENCES album_clubs (id) ON DELETE CASCADE,
+          FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+        );
+      `);
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS club_secret_santa_pairs (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          santa_id INTEGER NOT NULL,
+          giver_id INTEGER NOT NULL,
+          receiver_id INTEGER NOT NULL,
+          album_id TEXT,
+          album_name TEXT,
+          album_artist TEXT,
+          album_image_url TEXT,
+          gift_note TEXT,
+          guessed_giver_id INTEGER,
+          FOREIGN KEY (santa_id) REFERENCES club_secret_santas (id) ON DELETE CASCADE,
+          FOREIGN KEY (giver_id) REFERENCES users (id) ON DELETE CASCADE,
+          FOREIGN KEY (receiver_id) REFERENCES users (id) ON DELETE CASCADE,
+          FOREIGN KEY (guessed_giver_id) REFERENCES users (id) ON DELETE SET NULL,
+          UNIQUE (santa_id, giver_id),
+          UNIQUE (santa_id, receiver_id)
         );
       `);
       await database.exec(`
