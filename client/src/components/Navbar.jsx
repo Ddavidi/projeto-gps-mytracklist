@@ -65,7 +65,7 @@ function notificationLink(n) {
   if (n.type === 'follow_request') return '/profile?tab=social';
   if (n.type === 'listen_later_reminder') return '/profile?tab=listen-later';
   if (n.type === 'list_invite' && n.reference_id) return `/lists/${n.reference_id}`;
-  if ((n.type === 'club_invite' || n.type === 'club_new_week') && n.reference_id) return `/clubs/${n.reference_id}`;
+  if ((n.type === 'club_invite' || n.type === 'club_new_week' || n.type === 'club_pick_reminder') && n.reference_id) return `/clubs/${n.reference_id}`;
   if (n.type === 'mention' && n.reference_id) return `/review/${n.reference_id}`;
   if (n.type === 'friend_reviewed_saved' && n.data?.item_id) return `${ITEM_PATH[n.data.item_type] || '/album/'}${n.data.item_id}`;
   return `/user/${n.actor_username}`;
@@ -107,6 +107,12 @@ function notificationText(n) {
       return (
         <>
           Novo álbum da semana #{n.data?.week_number} em <b>{n.data?.club_name}</b>: <b>{n.data?.album_name}</b>.
+        </>
+      );
+    case 'club_pick_reminder':
+      return (
+        <>
+          Faltam menos de 24h para a virada da semana em <b>{n.data?.club_name}</b>. Escolha seu álbum!
         </>
       );
     case 'listen_later_reminder': {

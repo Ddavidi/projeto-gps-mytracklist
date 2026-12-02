@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { IDatabase } from '../interfaces/IDatabase';
-import { createNotification } from '../services/NotificationService';
+import { createNotification, notifyMentions } from '../services/NotificationService';
 
 export type ClubMode = 'random_album' | 'rotation' | 'secret_draw';
 const VALID_MODES: ClubMode[] = ['random_album', 'rotation', 'secret_draw'];
@@ -466,5 +466,191 @@ export class ClubController {
       console.error('Erro ao carregar detalhes do clube:', error);
       return { success: false, status: 500, message: 'Falha ao carregar clube.' };
     }
+  }
+
+  // =====================
+  // Gestão pelo Dono (v2)
+  // =====================
+
+  private async isOwner(clubId: number, userId: number): Promise<boolean> {
+    const club = await this.db.get('SELECT creator_id FROM album_clubs WHERE id = ?', [clubId]);
+    if (!club) return false;
+    if (Number(club.creator_id) === userId) return true;
+    const mem = await this.db.get(
+      'SELECT role FROM album_club_members WHERE club_id = ? AND user_id = ?',
+      [clubId, userId]
+    );
+    return mem?.role === 'owner';
+  }
+
+  async updateClub(clubId: number, requesterId: number, fields: { name?: string; description?: string; mode?: string }) {
+    if (!(await this.isOwner(clubId, requesterId))) {
+      return { success: false, status: 403, message: 'Apenas o criador do clube pode editar estas configurações.' };
+    }
+    const updates: string[] = [];
+    const params: any[] = [];
+    if (fields.name !== undefined) {
+      const clean = String(fields.name).trim();
+      if (clean.length < 2) return { success: false, status: 400, message: 'O nome precisa ter pelo menos 2 caracteres.' };
+      updates.push('name = ?');
+      params.push(clean.slice(0, 80));
+    }
+    if (fields.description !== undefined) {
+      updates.push('description = ?');
+      params.push(String(fields.description).trim().slice(0, 300));
+    }
+    if (fields.mode !== undefined && VALID_MODES.includes(fields.mode as ClubMode)) {
+      updates.push('mode = ?');
+      params.push(fields.mode);
+    }
+    if (updates.length === 0) return { success: true };
+
+    params.push(clubId);
+    await this.db.run(`UPDATE album_clubs SET ${updates.join(', ')} WHERE id = ?`, params);
+    return { success: true };
+  }
+
+  async reorderMembers(clubId: number, requesterId: number, orderedUserIds: number[]) {
+    if (!(await this.isOwner(clubId, requesterId))) {
+      return { success: false, status: 403, message: 'Apenas o criador pode reordenar a fila do relógio.' };
+    }
+    if (!Array.isArray(orderedUserIds) || orderedUserIds.length === 0) {
+      return { success: false, status: 400, message: 'Lista de ordem inválida.' };
+    }
+    for (let i = 0; i < orderedUserIds.length; i++) {
+      await this.db.run(
+        'UPDATE album_club_members SET turn_order = ? WHERE club_id = ? AND user_id = ?',
+        [i, clubId, Number(orderedUserIds[i])]
+      );
+    }
+    return { success: true };
+  }
+
+  async removeMember(clubId: number, requesterId: number, targetUserId: number) {
+    if (!(await this.isOwner(clubId, requesterId))) {
+      return { success: false, status: 403, message: 'Apenas o criador pode remover membros.' };
+    }
+    if (requesterId === targetUserId) {
+      return { success: false, status: 400, message: 'Use o botão Sair para deixar o clube.' };
+    }
+    await this.db.run('DELETE FROM album_club_picks WHERE club_id = ? AND user_id = ?', [clubId, targetUserId]);
+    await this.db.run('DELETE FROM album_club_members WHERE club_id = ? AND user_id = ?', [clubId, targetUserId]);
+    return { success: true };
+  }
+
+  // =====================
+  // Discussão da Semana
+  // =====================
+
+  async getRoundMessages(clubId: number, roundId: number, requesterId: number) {
+    const membership = await this.db.get(
+      'SELECT id FROM album_club_members WHERE club_id = ? AND user_id = ?',
+      [clubId, requesterId]
+    );
+    if (!membership) return { success: false, status: 403, message: 'Você não faz parte deste clube.' };
+
+    const messages = await this.db.all(
+      `SELECT m.id, m.content, m.created_at, u.id as user_id, u.username, u.name, u.avatar_url
+       FROM album_club_messages m
+       JOIN users u ON u.id = m.user_id
+       WHERE m.club_id = ? AND m.round_id = ?
+       ORDER BY m.created_at ASC
+       LIMIT 100`,
+      [clubId, roundId]
+    );
+    return { success: true, messages: messages || [] };
+  }
+
+  async addRoundMessage(clubId: number, roundId: number, userId: number, content: string) {
+    const clean = String(content || '').trim();
+    if (!clean) return { success: false, status: 400, message: 'A mensagem não pode ser vazia.' };
+
+    const membership = await this.db.get(
+      'SELECT id FROM album_club_members WHERE club_id = ? AND user_id = ?',
+      [clubId, userId]
+    );
+    if (!membership) return { success: false, status: 403, message: 'Você não faz parte deste clube.' };
+
+    const round = await this.db.get('SELECT id FROM album_club_rounds WHERE id = ? AND club_id = ?', [roundId, clubId]);
+    if (!round) return { success: false, status: 404, message: 'Semana não encontrada.' };
+
+    const res = await this.db.run(
+      'INSERT INTO album_club_messages (club_id, round_id, user_id, content) VALUES (?, ?, ?, ?)',
+      [clubId, roundId, userId, clean.slice(0, 800)]
+    );
+    await notifyMentions(this.db, clean, userId, clubId);
+    return { success: true, messageId: res.lastInsertRowid };
+  }
+
+  // =====================
+  // Rotina Automática Semanal (virada + lembrete 24h)
+  // =====================
+
+  async runWeeklyMaintenance(
+    pickRandomAlbum?: (excludedAlbumIds: Set<string>) => Promise<AlbumPickInput | null>,
+    nowMs: number = Date.now()
+  ) {
+    const clubs = await this.db.all('SELECT * FROM album_clubs');
+    let advanced = 0;
+    let reminders = 0;
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    for (const club of clubs || []) {
+      const latest = await this.db.get(
+        'SELECT * FROM album_club_rounds WHERE club_id = ? ORDER BY week_number DESC LIMIT 1',
+        [club.id]
+      );
+      if (!latest) continue;
+
+      const endsAt = Number(latest.ends_at);
+
+      // 1. Semana encerrada -> tenta avançar automaticamente
+      if (endsAt <= nowMs) {
+        const res = await this.advanceRound(club.id, Number(club.creator_id), pickRandomAlbum);
+        if (res.success) {
+          advanced++;
+          continue;
+        }
+      }
+
+      // 2. Faltam menos de 24h e ainda não mandou lembrete -> avisa quem ainda não escolheu
+      if (club.mode !== 'random_album' && !latest.reminder_sent && endsAt - nowMs <= DAY_MS && endsAt > nowMs) {
+        const members = await this.db.all(
+          'SELECT user_id, turn_order FROM album_club_members WHERE club_id = ? ORDER BY turn_order ASC, id ASC',
+          [club.id]
+        );
+        const picks = await this.db.all('SELECT user_id FROM album_club_picks WHERE club_id = ?', [club.id]);
+        const pickedSet = new Set((picks || []).map((p: any) => Number(p.user_id)));
+
+        const toRemind: number[] = [];
+        if (club.mode === 'rotation' && members?.length) {
+          const nextIdx = Number(club.current_turn_index || 0) % members.length;
+          const nextUid = Number(members[nextIdx].user_id);
+          if (!pickedSet.has(nextUid)) toRemind.push(nextUid);
+        } else if (club.mode === 'secret_draw') {
+          for (const m of members || []) {
+            const uid = Number(m.user_id);
+            if (!pickedSet.has(uid)) toRemind.push(uid);
+          }
+        }
+
+        for (const uid of toRemind) {
+          await createNotification(this.db, {
+            userId: uid,
+            actorId: Number(club.creator_id),
+            type: 'club_pick_reminder',
+            referenceId: club.id,
+            data: { club_name: club.name },
+          });
+          reminders++;
+        }
+
+        await this.db
+          .run('UPDATE album_club_rounds SET reminder_sent = ? WHERE id = ?', [true, latest.id])
+          .catch(() => this.db.run('UPDATE album_club_rounds SET reminder_sent = 1 WHERE id = ?', [latest.id]));
+      }
+    }
+
+    return { advanced, reminders };
   }
 }

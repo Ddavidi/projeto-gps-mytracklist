@@ -22,7 +22,8 @@ export type NotificationType =
   | 'list_invite'
   | 'mention'
   | 'club_invite'
-  | 'club_new_week';
+  | 'club_new_week'
+  | 'club_pick_reminder';
 
 export interface NewNotification {
   userId: number;
@@ -256,6 +257,12 @@ export function describeNotification(type: string, actorName: string, data: any 
       return {
         title: `Novo Álbum da Semana #${data.week_number || ''}`,
         body: `O clube "${data.club_name || ''}" sorteou "${data.album_name || ''}" para esta semana!`,
+        url: referenceId ? `/clubs/${referenceId}` : '/clubs',
+      };
+    case 'club_pick_reminder':
+      return {
+        title: 'Escolha seu álbum no Clube!',
+        body: `Faltam menos de 24h para a virada da semana em "${data.club_name || ''}". Escolha seu álbum para não ser pulado!`,
         url: referenceId ? `/clubs/${referenceId}` : '/clubs',
       };
     case 'listen_later_reminder':

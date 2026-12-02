@@ -19,6 +19,11 @@ import {
   ListItemText,
   ListItemButton,
   IconButton,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  MenuItem,
   alpha,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -31,17 +36,30 @@ import StarIcon from '@mui/icons-material/Star';
 import SearchIcon from '@mui/icons-material/Search';
 import PersonAddAlt1OutlinedIcon from '@mui/icons-material/PersonAddAlt1Outlined';
 import AlbumIcon from '@mui/icons-material/Album';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import ShareOutlinedIcon from '@mui/icons-material/ShareOutlined';
+import SendIcon from '@mui/icons-material/Send';
+import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
+import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
+import PersonRemoveOutlinedIcon from '@mui/icons-material/PersonRemoveOutlined';
 import {
   getClubDetails,
+  updateClub,
+  reorderClubMembers,
   addClubMember,
+  removeClubMember,
   leaveClub,
   submitClubPick,
   advanceClubRound,
+  getRoundMessages,
+  addRoundMessage,
 } from '../services/clubs';
 import { searchMulti } from '../services/spotify';
 import { getRatingColor } from '../utils/ratingColor';
-import { formatDate } from '../utils/date';
+import { formatDate, formatDateTime } from '../utils/date';
 import { hapticSuccess } from '../utils/haptics';
+import { shareClubWeekCard } from '../utils/clubShareCard';
+import RichTextMentions from '../components/RichTextMentions';
 
 const MODE_INFO = {
   random_album: { label: 'Álbum Aleatório', hint: 'Toda semana o sistema sorteia um álbum inédito do Spotify para o grupo.' },
@@ -69,12 +87,27 @@ export default function ClubDetailsPage() {
   const [inviteUsername, setInviteUsername] = useState('');
   const [inviting, setInviting] = useState(false);
 
+  // Discussão da semana
+  const [messages, setMessages] = useState([]);
+  const [newMessage, setNewMessage] = useState('');
+  const [sendingMsg, setSendingMsg] = useState(false);
+
+  // Edição do clube (dono)
+  const [editOpen, setEditOpen] = useState(false);
+  const [editForm, setEditForm] = useState({ name: '', description: '', mode: 'rotation' });
+  const [savingEdit, setSavingEdit] = useState(false);
+
   const loadDetails = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
       const res = await getClubDetails(id);
       setData(res);
+      if (res?.currentRound?.id) {
+        getRoundMessages(id, res.currentRound.id).then(setMessages).catch(() => setMessages([]));
+      } else {
+        setMessages([]);
+      }
     } catch (err) {
       setError(err.response?.data?.error || 'Não foi possível carregar o clube.');
     } finally {
@@ -182,6 +215,62 @@ export default function ClubDetailsPage() {
     }
   };
 
+  const handleSendMessage = async (e) => {
+    e.preventDefault();
+    if (!newMessage.trim() || !data?.currentRound?.id) return;
+    setSendingMsg(true);
+    try {
+      await addRoundMessage(id, data.currentRound.id, newMessage.trim());
+      setNewMessage('');
+      const updated = await getRoundMessages(id, data.currentRound.id);
+      setMessages(updated);
+    } catch {
+      setError('Falha ao enviar mensagem.');
+    } finally {
+      setSendingMsg(false);
+    }
+  };
+
+  const handleMoveMember = async (index, direction) => {
+    if (!data?.members) return;
+    const nextIdx = index + direction;
+    if (nextIdx < 0 || nextIdx >= data.members.length) return;
+    const list = [...data.members];
+    const [moved] = list.splice(index, 1);
+    list.splice(nextIdx, 0, moved);
+    try {
+      await reorderClubMembers(id, list.map((m) => m.user_id));
+      await loadDetails();
+    } catch {
+      setError('Falha ao reordenar fila do relógio.');
+    }
+  };
+
+  const handleRemoveMember = async (member) => {
+    if (!window.confirm(`Remover @${member.username} do clube?`)) return;
+    try {
+      await removeClubMember(id, member.user_id);
+      await loadDetails();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Falha ao remover membro.');
+    }
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    setSavingEdit(true);
+    try {
+      await updateClub(id, editForm);
+      setEditOpen(false);
+      setInfo('Configurações do clube atualizadas!');
+      await loadDetails();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Falha ao atualizar clube.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   if (loading) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', py: 10 }}>
@@ -252,6 +341,20 @@ export default function ClubDetailsPage() {
                   ? 'Iniciar próxima semana'
                   : 'Iniciar semana #1'}
             </Button>
+            {club.is_owner && (
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<EditOutlinedIcon fontSize="small" />}
+                onClick={() => {
+                  setEditForm({ name: club.name, description: club.description || '', mode: club.mode });
+                  setEditOpen(true);
+                }}
+                sx={{ borderRadius: 2.5, textTransform: 'none' }}
+              >
+                Editar
+              </Button>
+            )}
             <Button variant="outlined" color="error" size="small" onClick={handleLeave} sx={{ borderRadius: 2.5, textTransform: 'none' }}>
               Sair
             </Button>
@@ -313,14 +416,34 @@ export default function ClubDetailsPage() {
                       )}
                     </Box>
 
-                    <Button
-                      component={Link}
-                      to={`/album/${currentRound.album_id}`}
-                      variant="contained"
-                      sx={{ mt: 1, borderRadius: 2.5, fontWeight: 700, textTransform: 'none' }}
-                    >
-                      Ouvir e avaliar este álbum
-                    </Button>
+                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: { xs: 'center', sm: 'flex-start' }, mt: 1 }}>
+                      <Button
+                        component={Link}
+                        to={`/album/${currentRound.album_id}`}
+                        variant="contained"
+                        sx={{ borderRadius: 2.5, fontWeight: 700, textTransform: 'none' }}
+                      >
+                        Ouvir e avaliar este álbum
+                      </Button>
+                      <Button
+                        variant="outlined"
+                        startIcon={<ShareOutlinedIcon fontSize="small" />}
+                        onClick={() =>
+                          shareClubWeekCard({
+                            clubName: club.name,
+                            weekNumber: currentRound.week_number,
+                            albumName: currentRound.album_name,
+                            albumArtist: currentRound.album_artist,
+                            albumImageUrl: currentRound.album_image_url,
+                            averageRating: currentRound.average_rating,
+                            memberReviews: currentRound.member_reviews || [],
+                          })
+                        }
+                        sx={{ borderRadius: 2.5, fontWeight: 700, textTransform: 'none' }}
+                      >
+                        Compartilhar Resumo
+                      </Button>
+                    </Box>
                   </Box>
                 </Box>
 
@@ -375,6 +498,53 @@ export default function ClubDetailsPage() {
                     })}
                   </Box>
                 )}
+
+                <Divider sx={{ my: 3 }} />
+
+                {/* Discussão da Semana */}
+                <Typography variant="subtitle1" fontWeight={800} sx={{ mb: 1.5 }}>
+                  Discussão da semana ({messages.length})
+                </Typography>
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, mb: 2, maxHeight: 280, overflowY: 'auto' }}>
+                  {messages.length === 0 ? (
+                    <Typography variant="body2" color="text.secondary">
+                      Nenhuma mensagem ainda. Comente suas faixas favoritas do disco com o grupo!
+                    </Typography>
+                  ) : (
+                    messages.map((msg) => (
+                      <Box key={msg.id} sx={{ display: 'flex', gap: 1.25, alignItems: 'flex-start' }}>
+                        <Avatar src={msg.avatar_url} sx={{ width: 28, height: 28, fontSize: '0.75rem', mt: 0.25 }}>
+                          {msg.username?.charAt(0).toUpperCase()}
+                        </Avatar>
+                        <Box sx={{ flex: 1, bgcolor: (theme) => alpha(theme.palette.text.primary, 0.04), px: 1.5, py: 1, borderRadius: 2.5 }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Typography component={Link} to={`/user/${msg.username}`} variant="caption" fontWeight={700} sx={{ color: 'text.primary', textDecoration: 'none' }}>
+                              @{msg.username}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem' }}>
+                              {formatDateTime(msg.created_at)}
+                            </Typography>
+                          </Box>
+                          <Typography variant="body2" sx={{ mt: 0.25 }}>
+                            <RichTextMentions text={msg.content} />
+                          </Typography>
+                        </Box>
+                      </Box>
+                    ))
+                  )}
+                </Box>
+                <Box component="form" onSubmit={handleSendMessage} sx={{ display: 'flex', gap: 1 }}>
+                  <TextField
+                    fullWidth
+                    size="small"
+                    placeholder="Fale sobre o álbum da semana... (use @usuario)"
+                    value={newMessage}
+                    onChange={(e) => setNewMessage(e.target.value)}
+                  />
+                  <IconButton type="submit" color="primary" disabled={sendingMsg || !newMessage.trim()}>
+                    <SendIcon fontSize="small" />
+                  </IconButton>
+                </Box>
               </>
             ) : (
               <Box sx={{ textAlign: 'center', py: 4 }}>
@@ -496,7 +666,32 @@ export default function ClubDetailsPage() {
             </Typography>
             <List disablePadding>
               {members.map((m, idx) => (
-                <ListItem key={m.user_id} disableGutters sx={{ py: 0.75 }}>
+                <ListItem
+                  key={m.user_id}
+                  disableGutters
+                  sx={{ py: 0.75 }}
+                  secondaryAction={
+                    club.is_owner ? (
+                      <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                        {club.mode === 'rotation' && (
+                          <>
+                            <IconButton size="small" disabled={idx === 0} onClick={() => handleMoveMember(idx, -1)} aria-label="Subir na ordem">
+                              <ArrowUpwardIcon sx={{ fontSize: 16 }} />
+                            </IconButton>
+                            <IconButton size="small" disabled={idx === members.length - 1} onClick={() => handleMoveMember(idx, 1)} aria-label="Descer na ordem">
+                              <ArrowDownwardIcon sx={{ fontSize: 16 }} />
+                            </IconButton>
+                          </>
+                        )}
+                        {m.role !== 'owner' && (
+                          <IconButton size="small" color="error" onClick={() => handleRemoveMember(m)} aria-label={`Remover ${m.username}`}>
+                            <PersonRemoveOutlinedIcon sx={{ fontSize: 16 }} />
+                          </IconButton>
+                        )}
+                      </Box>
+                    ) : null
+                  }
+                >
                   <ListItemAvatar>
                     <Avatar component={Link} to={`/user/${m.username}`} src={m.avatar_url} sx={{ width: 36, height: 36 }}>
                       {m.username?.charAt(0).toUpperCase()}
@@ -539,6 +734,50 @@ export default function ClubDetailsPage() {
           </Paper>
         </Grid>
       </Grid>
+
+      {/* Dialog: Editar Clube (Dono) */}
+      <Dialog open={editOpen} onClose={() => !savingEdit && setEditOpen(false)} maxWidth="xs" fullWidth>
+        <Box component="form" onSubmit={handleSaveEdit}>
+          <DialogTitle sx={{ fontWeight: 800 }}>Editar Clube</DialogTitle>
+          <DialogContent>
+            <TextField
+              fullWidth
+              required
+              label="Nome do clube"
+              value={editForm.name}
+              onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
+              margin="normal"
+            />
+            <TextField
+              fullWidth
+              label="Descrição"
+              multiline
+              rows={2}
+              value={editForm.description}
+              onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
+              margin="normal"
+            />
+            <TextField
+              fullWidth
+              select
+              label="Modo de escolha"
+              value={editForm.mode}
+              onChange={(e) => setEditForm((f) => ({ ...f, mode: e.target.value }))}
+              margin="normal"
+            >
+              <MenuItem value="rotation">Ordem de Relógio (Rodízio)</MenuItem>
+              <MenuItem value="secret_draw">Sorteio Secreto</MenuItem>
+              <MenuItem value="random_album">Álbum Aleatório</MenuItem>
+            </TextField>
+          </DialogContent>
+          <DialogActions sx={{ px: 3, pb: 2 }}>
+            <Button onClick={() => setEditOpen(false)} disabled={savingEdit}>Cancelar</Button>
+            <Button type="submit" variant="contained" disabled={savingEdit || editForm.name.trim().length < 2}>
+              {savingEdit ? 'Salvando...' : 'Salvar'}
+            </Button>
+          </DialogActions>
+        </Box>
+      </Dialog>
     </Container>
   );
 }

@@ -1,10 +1,35 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
-import { ClubController } from '../controllers/ClubController';
+import { ClubController, AlbumPickInput } from '../controllers/ClubController';
 import { SpotifyService } from '../services/SpotifyService';
 import { requireAuth } from '../middleware/auth';
 
 const RANDOM_LETTERS = 'abcdefghijklmnopqrstuvwxyz';
+
+export function createRandomAlbumPicker(spotifyService: SpotifyService) {
+  return async (excludedIds: Set<string>): Promise<AlbumPickInput | null> => {
+    const currentYear = new Date().getFullYear();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const letter = RANDOM_LETTERS[crypto.randomInt(0, RANDOM_LETTERS.length)];
+      const year = crypto.randomInt(1968, currentYear + 1);
+      const query = attempt < 3 ? `${letter} year:${year}` : `${letter}`;
+      const results = await spotifyService.searchMulti(query).catch(() => ({ albums: [] }));
+      const candidates = (results.albums || []).filter((a: any) => a?.id && a?.name && !excludedIds.has(String(a.id)));
+      if (candidates.length > 0) {
+        const picked = candidates[crypto.randomInt(0, candidates.length)];
+        if (picked) {
+          return {
+            albumId: picked.id,
+            albumName: picked.name,
+            albumArtist: picked.artist || '',
+            albumImageUrl: picked.imageUrl || '',
+          };
+        }
+      }
+    }
+    return null;
+  };
+}
 
 export function createClubRouter(clubController: ClubController, spotifyService: SpotifyService): Router {
   const router = Router();
@@ -32,12 +57,30 @@ export function createClubRouter(clubController: ClubController, spotifyService:
     else res.status(400).json({ error: (result as any).message });
   });
 
-  /** GET /clubs/:id — detalhes completos do clube (com segredo preservado no modo secret_draw) */
+  /** GET /clubs/:id — detalhes completos do clube */
   router.get('/:id', async (req: Request, res: Response) => {
     const clubId = Number(req.params.id);
     if (isNaN(clubId)) return res.status(400).json({ error: 'ID inválido.' });
     const result = await clubController.getClubDetails(clubId, req.user!.userId);
     if (result.success) res.json(result);
+    else res.status((result as any).status || 400).json({ error: (result as any).message });
+  });
+
+  /** PUT /clubs/:id — edita nome, descrição ou modo (apenas criador) */
+  router.put('/:id', async (req: Request, res: Response) => {
+    const clubId = Number(req.params.id);
+    if (isNaN(clubId)) return res.status(400).json({ error: 'ID inválido.' });
+    const result = await clubController.updateClub(clubId, req.user!.userId, req.body || {});
+    if (result.success) res.json({ success: true });
+    else res.status((result as any).status || 400).json({ error: (result as any).message });
+  });
+
+  /** PUT /clubs/:id/order — reordena a ordem do relógio (apenas criador) */
+  router.put('/:id/order', async (req: Request, res: Response) => {
+    const clubId = Number(req.params.id);
+    if (isNaN(clubId)) return res.status(400).json({ error: 'ID inválido.' });
+    const result = await clubController.reorderMembers(clubId, req.user!.userId, req.body?.orderedUserIds);
+    if (result.success) res.json({ success: true });
     else res.status((result as any).status || 400).json({ error: (result as any).message });
   });
 
@@ -48,6 +91,16 @@ export function createClubRouter(clubController: ClubController, spotifyService:
     const result = await clubController.addMemberByUsername(clubId, req.user!.userId, req.body?.username);
     if (result.success) res.status(201).json(result);
     else res.status(400).json({ error: (result as any).message });
+  });
+
+  /** DELETE /clubs/:id/members/:targetUserId — remove membro (apenas criador) */
+  router.delete('/:id/members/:targetUserId', async (req: Request, res: Response) => {
+    const clubId = Number(req.params.id);
+    const targetUserId = Number(req.params.targetUserId);
+    if (isNaN(clubId) || isNaN(targetUserId)) return res.status(400).json({ error: 'ID inválido.' });
+    const result = await clubController.removeMember(clubId, req.user!.userId, targetUserId);
+    if (result.success) res.json({ success: true });
+    else res.status((result as any).status || 400).json({ error: (result as any).message });
   });
 
   /** DELETE /clubs/:id/leave — sai do clube */
@@ -78,32 +131,33 @@ export function createClubRouter(clubController: ClubController, spotifyService:
     const clubId = Number(req.params.id);
     if (isNaN(clubId)) return res.status(400).json({ error: 'ID inválido.' });
 
-    const pickRandomAlbum = async (excludedIds: Set<string>) => {
-      const currentYear = new Date().getFullYear();
-      for (let attempt = 0; attempt < 4; attempt++) {
-        const letter = RANDOM_LETTERS[crypto.randomInt(0, RANDOM_LETTERS.length)];
-        const year = crypto.randomInt(1968, currentYear + 1);
-        const query = attempt < 3 ? `${letter} year:${year}` : `${letter}`;
-        const results = await spotifyService.searchMulti(query).catch(() => ({ albums: [] }));
-        const candidates = (results.albums || []).filter((a: any) => a?.id && a?.name && !excludedIds.has(String(a.id)));
-        if (candidates.length > 0) {
-          const picked = candidates[crypto.randomInt(0, candidates.length)];
-          if (picked) {
-            return {
-              albumId: picked.id,
-              albumName: picked.name,
-              albumArtist: picked.artist || '',
-              albumImageUrl: picked.imageUrl || '',
-            };
-          }
-        }
-      }
-      return null;
-    };
-
-    const result = await clubController.advanceRound(clubId, req.user!.userId, pickRandomAlbum);
+    const result = await clubController.advanceRound(
+      clubId,
+      req.user!.userId,
+      createRandomAlbumPicker(spotifyService)
+    );
     if (result.success) res.status(201).json(result);
     else res.status(400).json({ error: result.message });
+  });
+
+  /** GET /clubs/:id/rounds/:roundId/messages — mensagens da discussão da semana */
+  router.get('/:id/rounds/:roundId/messages', async (req: Request, res: Response) => {
+    const clubId = Number(req.params.id);
+    const roundId = Number(req.params.roundId);
+    if (isNaN(clubId) || isNaN(roundId)) return res.status(400).json({ error: 'ID inválido.' });
+    const result = await clubController.getRoundMessages(clubId, roundId, req.user!.userId);
+    if (result.success) res.json({ messages: result.messages });
+    else res.status((result as any).status || 400).json({ error: (result as any).message });
+  });
+
+  /** POST /clubs/:id/rounds/:roundId/messages — publica mensagem na discussão da semana */
+  router.post('/:id/rounds/:roundId/messages', async (req: Request, res: Response) => {
+    const clubId = Number(req.params.id);
+    const roundId = Number(req.params.roundId);
+    if (isNaN(clubId) || isNaN(roundId)) return res.status(400).json({ error: 'ID inválido.' });
+    const result = await clubController.addRoundMessage(clubId, roundId, req.user!.userId, req.body?.content);
+    if (result.success) res.status(201).json(result);
+    else res.status((result as any).status || 400).json({ error: (result as any).message });
   });
 
   return router;

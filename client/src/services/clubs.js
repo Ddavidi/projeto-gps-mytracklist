@@ -20,8 +20,23 @@ export const getClubDetails = async (clubId) => {
   return res.data;
 };
 
+export const updateClub = async (clubId, payload) => {
+  const res = await api.put(`/clubs/${clubId}`, payload);
+  return res.data;
+};
+
+export const reorderClubMembers = async (clubId, orderedUserIds) => {
+  const res = await api.put(`/clubs/${clubId}/order`, { orderedUserIds });
+  return res.data;
+};
+
 export const addClubMember = async (clubId, username) => {
   const res = await api.post(`/clubs/${clubId}/members`, { username });
+  return res.data;
+};
+
+export const removeClubMember = async (clubId, targetUserId) => {
+  const res = await api.delete(`/clubs/${clubId}/members/${targetUserId}`);
   return res.data;
 };
 
@@ -37,5 +52,15 @@ export const submitClubPick = async (clubId, album) => {
 
 export const advanceClubRound = async (clubId) => {
   const res = await api.post(`/clubs/${clubId}/advance`);
+  return res.data;
+};
+
+export const getRoundMessages = async (clubId, roundId) => {
+  const res = await api.get(`/clubs/${clubId}/rounds/${roundId}/messages`);
+  return res.data.messages || [];
+};
+
+export const addRoundMessage = async (clubId, roundId, content) => {
+  const res = await api.post(`/clubs/${clubId}/rounds/${roundId}/messages`, { content });
   return res.data;
 };

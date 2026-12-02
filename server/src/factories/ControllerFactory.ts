@@ -506,9 +506,26 @@ export class ControllerFactory {
           picked_by_user_id INTEGER,
           started_at TIMESTAMPTZ DEFAULT NOW(),
           ends_at BIGINT NOT NULL,
+          reminder_sent BOOLEAN DEFAULT FALSE,
           FOREIGN KEY (club_id) REFERENCES album_clubs (id) ON DELETE CASCADE,
           FOREIGN KEY (picked_by_user_id) REFERENCES users (id) ON DELETE SET NULL,
           UNIQUE (club_id, album_id)
+        )
+      `);
+      try {
+        await database.exec(`ALTER TABLE album_club_rounds ADD COLUMN IF NOT EXISTS reminder_sent BOOLEAN DEFAULT FALSE`);
+      } catch (e) { }
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS album_club_messages (
+          id SERIAL PRIMARY KEY,
+          club_id INTEGER NOT NULL,
+          round_id INTEGER NOT NULL,
+          user_id INTEGER NOT NULL,
+          content TEXT NOT NULL,
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          FOREIGN KEY (club_id) REFERENCES album_clubs (id) ON DELETE CASCADE,
+          FOREIGN KEY (round_id) REFERENCES album_club_rounds (id) ON DELETE CASCADE,
+          FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
         )
       `);
       await database.exec(`
@@ -964,9 +981,24 @@ export class ControllerFactory {
           picked_by_user_id INTEGER,
           started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           ends_at INTEGER NOT NULL,
+          reminder_sent BOOLEAN DEFAULT 0,
           FOREIGN KEY (club_id) REFERENCES album_clubs (id) ON DELETE CASCADE,
           FOREIGN KEY (picked_by_user_id) REFERENCES users (id) ON DELETE SET NULL,
           UNIQUE (club_id, album_id)
+        );
+      `);
+      try { await database.exec('ALTER TABLE album_club_rounds ADD COLUMN reminder_sent BOOLEAN DEFAULT 0;'); } catch (e) { }
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS album_club_messages (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          club_id INTEGER NOT NULL,
+          round_id INTEGER NOT NULL,
+          user_id INTEGER NOT NULL,
+          content TEXT NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (club_id) REFERENCES album_clubs (id) ON DELETE CASCADE,
+          FOREIGN KEY (round_id) REFERENCES album_club_rounds (id) ON DELETE CASCADE,
+          FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
         );
       `);
       await database.exec(`

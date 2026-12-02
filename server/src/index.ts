@@ -19,7 +19,7 @@ import { createListRouter } from './routes/lists.routes';
 import { createListenLaterRouter } from './routes/listenLater.routes';
 import { createPublicRouter } from './routes/public.routes';
 import { createPushRouter } from './routes/push.routes';
-import { createClubRouter } from './routes/clubs.routes';
+import { createClubRouter, createRandomAlbumPicker } from './routes/clubs.routes';
 import { RetentionController } from './controllers/RetentionController';
 import { createAdminRouter } from './routes/admin.routes';
 import { AdminController } from './controllers/AdminController';
@@ -177,6 +177,15 @@ async function startServer() {
     app.listen(PORT, () => {
       console.log(`🚀 Servidor MyTrackList rodando na porta ${PORT}`);
       console.log(`   Ambiente: ${process.env.NODE_ENV || 'development'}`);
+
+      // Rotina automática de manutenção dos Clubes do Álbum (virada semanal + lembrete 24h)
+      const runClubMaintenance = () => {
+        clubController
+          .runWeeklyMaintenance(createRandomAlbumPicker(spotifyService))
+          .catch((err) => console.error('Falha na manutenção semanal dos clubes:', err));
+      };
+      setTimeout(runClubMaintenance, 60 * 1000);
+      setInterval(runClubMaintenance, 60 * 60 * 1000);
     });
   } catch (error: any) {
     console.error('❌ Falha ao inicializar o servidor:', error.message);

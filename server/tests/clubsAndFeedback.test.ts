@@ -98,4 +98,41 @@ describe('Clube do Álbum (3 modos) e Feedback', () => {
     const after = await admin.getFeedback();
     expect(after.feedback?.[0].status).toBe('resolved');
   });
+
+  it('Clube v2: discussão da semana, gestão pelo dono e virada automática/lembrete 24h', async () => {
+    const created = await clubs.createClub(alice, 'Clube v2', '', 'rotation');
+    const clubId = Number(created.clubId);
+    await clubs.addMemberByUsername(clubId, alice, 'bob');
+    await clubs.addMemberByUsername(clubId, alice, 'carol');
+
+    // Dono edita, reordena e remove membro
+    expect((await clubs.updateClub(clubId, bob, { name: 'Hack' })).success).toBe(false);
+    expect((await clubs.updateClub(clubId, alice, { name: 'Clube Atualizado' })).success).toBe(true);
+    expect((await clubs.reorderMembers(clubId, alice, [bob, alice, carol])).success).toBe(true);
+    expect((await clubs.removeMember(clubId, alice, carol)).success).toBe(true);
+
+    // Inicia semana #1 com escolha do Bob (agora 1º da fila)
+    await clubs.submitPick(clubId, bob, { albumId: 'w1', albumName: 'Semana 1' });
+    const r1 = await clubs.advanceRound(clubId, alice);
+    expect(r1.success).toBe(true);
+
+    // Discussão da semana
+    const details = await clubs.getClubDetails(clubId, alice);
+    const roundId = Number(details.currentRound.id);
+    await clubs.addRoundMessage(clubId, roundId, alice, 'Que disco incrível @bob!');
+    const msgs = await clubs.getRoundMessages(clubId, roundId, bob);
+    expect(msgs.messages?.length).toBe(1);
+
+    // Simula faltando 12h para encerrar e Alice (próxima da vez) sem escolha -> lembrete 24h
+    const now = Date.now();
+    await db.run('UPDATE album_club_rounds SET ends_at = ? WHERE id = ?', [now + 12 * 60 * 60 * 1000, roundId]);
+    const rem = await clubs.runWeeklyMaintenance(undefined, now);
+    expect(rem.reminders).toBe(1);
+
+    // Alice escolhe e a semana expira -> manutenção avança automaticamente para semana #2
+    await clubs.submitPick(clubId, alice, { albumId: 'w2', albumName: 'Semana 2' });
+    await db.run('UPDATE album_club_rounds SET ends_at = ? WHERE id = ?', [now - 1000, roundId]);
+    const adv = await clubs.runWeeklyMaintenance(undefined, now);
+    expect(adv.advanced).toBe(1);
+  });
 });
