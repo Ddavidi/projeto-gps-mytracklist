@@ -158,30 +158,30 @@ describe('Clube do Álbum (3 modos) e Feedback', () => {
     const stateB1 = await clubs.getSecretSanta(clubId, bob);
     const stateC1 = await clubs.getSecretSanta(clubId, carol);
     expect(stateA1.secretSanta?.status).toBe('picking');
-    expect(stateA1.secretSanta?.myGiving?.receiver_user_id).not.toBe(alice);
-    expect(stateB1.secretSanta?.myGiving?.receiver_user_id).not.toBe(bob);
-    expect(stateC1.secretSanta?.myGiving?.receiver_user_id).not.toBe(carol);
+    expect(stateA1.secretSanta?.myAssignment?.receiver_id).not.toBe(alice);
+    expect(stateB1.secretSanta?.myAssignment?.receiver_id).not.toBe(bob);
+    expect(stateC1.secretSanta?.myAssignment?.receiver_id).not.toBe(carol);
 
     // Cada um escolhe 1 álbum presente (último a escolher dispara fase 'listening')
     await clubs.pickSecretSantaAlbum(clubId, alice, { albumId: 'gift-a', albumName: 'Presente A', giftNote: 'Dica A' });
     await clubs.pickSecretSantaAlbum(clubId, bob, { albumId: 'gift-b', albumName: 'Presente B', giftNote: 'Dica B' });
     const lastPick = await clubs.pickSecretSantaAlbum(clubId, carol, { albumId: 'gift-c', albumName: 'Presente C' });
     expect(lastPick.success).toBe(true);
-    expect(lastPick.allPicked).toBe(true);
+    expect(lastPick.startedListening).toBe(true);
 
     // Fase 2: escuta anônima — Alice vê o álbum recebido, mas NÃO vê quem deu
     const stateA2 = await clubs.getSecretSanta(clubId, alice);
     expect(stateA2.secretSanta?.status).toBe('listening');
-    expect(stateA2.secretSanta?.myReceiving?.album_id).toBeTruthy();
-    expect(stateA2.secretSanta?.myReceiving?.giver_user_id).toBeUndefined();
-    expect(stateA2.secretSanta?.revealedPairs).toEqual([]);
+    expect(stateA2.secretSanta?.myGift?.album_id).toBeTruthy();
+    expect((stateA2.secretSanta?.myGift as any)?.giver_id).toBeUndefined();
+    expect(stateA2.secretSanta?.revealedPairs).toBeNull();
 
     // Chute antes de avaliar o álbum deve ser bloqueado
     const guessBeforeReview = await clubs.submitSecretSantaGuess(clubId, alice, bob);
     expect(guessBeforeReview.success).toBe(false);
 
     // Alice avalia o álbum recebido e agora pode chutar
-    const receivedAlbumId = stateA2.secretSanta!.myReceiving!.album_id;
+    const receivedAlbumId = stateA2.secretSanta!.myGift!.album_id;
     await reviews.createReview(alice, 'album', receivedAlbumId, 9.5, 'Amei o presente!');
     const guessAfterReview = await clubs.submitSecretSantaGuess(clubId, alice, bob);
     expect(guessAfterReview.success).toBe(true);

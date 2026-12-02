@@ -80,12 +80,12 @@ export default function SecretSantaPanel({ clubId, members = [] }) {
       setError('');
       const res = await getSecretSanta(clubId);
       setSanta(res?.secretSanta || null);
-      if (res?.secretSanta?.myAssignment?.gift_note) {
-        setGiftNote(res.secretSanta.myAssignment.gift_note);
-      }
-      if (res?.secretSanta?.myGift?.guessed_giver_id) {
-        setGuessUserId(String(res.secretSanta.myGift.guessed_giver_id));
-      }
+      setGiftNote(res?.secretSanta?.myAssignment?.gift_note || '');
+      setGuessUserId(
+        res?.secretSanta?.myGift?.guessed_giver_id
+          ? String(res.secretSanta.myGift.guessed_giver_id)
+          : ''
+      );
     } catch (err) {
       setError(err.response?.data?.error || 'Falha ao carregar Amigo Oculto.');
     } finally {
@@ -152,6 +152,34 @@ export default function SecretSantaPanel({ clubId, members = [] }) {
       await loadSanta();
     } catch (err) {
       setError(err.response?.data?.error || 'Falha ao salvar escolha.');
+    } finally {
+      setSavingPick(false);
+    }
+  };
+
+  const handleSaveNoteOnly = async (e) => {
+    e?.preventDefault?.();
+    const assignment = santa?.myAssignment;
+    if (!assignment?.album_id) {
+      setError('Escolha um álbum primeiro para salvar o recado junto com o presente.');
+      return;
+    }
+    setSavingPick(true);
+    setError('');
+    setInfo('');
+    try {
+      await pickSecretSantaAlbum(clubId, {
+        albumId: assignment.album_id,
+        albumName: assignment.album_name,
+        albumArtist: assignment.album_artist || '',
+        albumImageUrl: assignment.album_image_url || '',
+        giftNote,
+      });
+      hapticSuccess();
+      setInfo(giftNote.trim() ? 'Recado anônimo salvo com sucesso!' : 'Recado removido.');
+      await loadSanta();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Falha ao salvar recado.');
     } finally {
       setSavingPick(false);
     }
@@ -322,20 +350,57 @@ export default function SecretSantaPanel({ clubId, members = [] }) {
                       <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Typography variant="body2" fontWeight={700} noWrap>{santa.myAssignment.album_name}</Typography>
                         <Typography variant="caption" color="text.secondary" noWrap display="block">{santa.myAssignment.album_artist}</Typography>
+                        {santa.myAssignment.gift_note && (
+                          <Typography variant="caption" color="primary" display="block" sx={{ mt: 0.25 }}>
+                            Recado salvo: “{santa.myAssignment.gift_note}”
+                          </Typography>
+                        )}
                       </Box>
                       <CheckCircleIcon color="primary" />
                     </Paper>
                   )}
 
-                  <TextField
-                    fullWidth
-                    size="small"
-                    label="Recado ou dica anônima (opcional)"
-                    placeholder="Ex.: Pensei em você na faixa 3!"
-                    value={giftNote}
-                    onChange={(e) => setGiftNote(e.target.value)}
-                    sx={{ mb: 2 }}
-                  />
+                  <Box
+                    component="form"
+                    onSubmit={handleSaveNoteOnly}
+                    sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', mb: 2 }}
+                  >
+                    <TextField
+                      fullWidth
+                      size="small"
+                      label="Recado ou dica anônima (opcional)"
+                      placeholder="Ex.: Pensei em você na faixa 3!"
+                      value={giftNote}
+                      onChange={(e) => setGiftNote(e.target.value)}
+                      inputProps={{ maxLength: 240 }}
+                      helperText={
+                        santa.myAssignment.album_id
+                          ? 'Clique em "Salvar recado" para atualizar o bilhete do seu presente.'
+                          : 'Se escrever agora, o recado será salvo automaticamente quando você escolher o álbum abaixo.'
+                      }
+                    />
+                    {santa.myAssignment.album_id && (
+                      <Button
+                        type="submit"
+                        variant="contained"
+                        size="small"
+                        disabled={
+                          savingPick ||
+                          giftNote.trim() === (santa.myAssignment.gift_note || '').trim()
+                        }
+                        sx={{
+                          mt: 0.25,
+                          height: 38,
+                          borderRadius: 2,
+                          fontWeight: 700,
+                          textTransform: 'none',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {savingPick ? 'Salvando...' : 'Salvar recado'}
+                      </Button>
+                    )}
+                  </Box>
 
                   <Box component="form" onSubmit={handleSearchAlbum} sx={{ display: 'flex', gap: 1 }}>
                     <TextField
