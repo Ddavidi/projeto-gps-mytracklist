@@ -1,30 +1,40 @@
-import React, { useState } from 'react';
+import React, { useState, lazy, Suspense } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import { Box, CircularProgress } from '@mui/material';
 import HomePage from './pages/HomePage';
 import Navbar from './components/Navbar';
 import MobileBottomNav from './components/MobileBottomNav';
 import NativeAppBridge from './components/NativeAppBridge';
-import LoginPage from './pages/LoginPage';
-import ResetPasswordPage from './pages/ResetPasswordPage';
-import MobileAuthBridgePage from './pages/MobileAuthBridgePage';
-import SearchResultsPage from './pages/SearchResultsPage';
-import TrackDetailsPage from './pages/TrackDetailsPage';
-import AlbumDetailsPage from './pages/AlbumDetailsPage';
-import ArtistDetailsPage from './pages/ArtistDetailsPage';
-import ProfilePage from './pages/ProfilePage';
-import PublicProfilePage from './pages/PublicProfilePage';
-import UserSearchPage from './pages/UserSearchPage';
-import AdminPage from './pages/AdminPage';
-import SettingsPage from './pages/SettingsPage';
-import ExplorePage from './pages/ExplorePage';
-import ListDetailsPage from './pages/ListDetailsPage';
-import PublicReviewPage from './pages/PublicReviewPage';
 import { useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
 import GlobalPlayer from './components/GlobalPlayer';
 import { BOTTOM_NAV_HEIGHT, PLAYER_HEIGHT, PLAYER_MOBILE_GAP, isBottomNavHidden } from './utils/layout';
+
+// Code splitting por rota: reduz o bundle inicial no 4G e no APK.
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
+const MobileAuthBridgePage = lazy(() => import('./pages/MobileAuthBridgePage'));
+const SearchResultsPage = lazy(() => import('./pages/SearchResultsPage'));
+const TrackDetailsPage = lazy(() => import('./pages/TrackDetailsPage'));
+const AlbumDetailsPage = lazy(() => import('./pages/AlbumDetailsPage'));
+const ArtistDetailsPage = lazy(() => import('./pages/ArtistDetailsPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const PublicProfilePage = lazy(() => import('./pages/PublicProfilePage'));
+const UserSearchPage = lazy(() => import('./pages/UserSearchPage'));
+const AdminPage = lazy(() => import('./pages/AdminPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const ExplorePage = lazy(() => import('./pages/ExplorePage'));
+const ListDetailsPage = lazy(() => import('./pages/ListDetailsPage'));
+const PublicReviewPage = lazy(() => import('./pages/PublicReviewPage'));
+
+function RouteLoader() {
+  return (
+    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '45vh' }}>
+      <CircularProgress color="primary" size={32} />
+    </Box>
+  );
+}
 
 /**
  * Espaço reservado no fim da página para que a navegação inferior e o player
@@ -71,26 +81,28 @@ function App() {
           onExternalSearchClose={() => setMobileSearchOpen(false)}
         />
         <MainContent>
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/explore" element={<ExplorePage />} />
-            <Route path="/lists/:id" element={<ListDetailsPage />} />
-            <Route path="/review/:id" element={<PublicReviewPage />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<LoginPage />} />
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
-            <Route path="/mobile-auth" element={<MobileAuthBridgePage />} />
-            <Route path="/search" element={<SearchResultsPage />} />
-            <Route path="/track/:id" element={<ProtectedRoute><TrackDetailsPage /></ProtectedRoute>} />
-            <Route path="/music/:id" element={<ProtectedRoute><TrackDetailsPage /></ProtectedRoute>} />
-            <Route path="/album/:id" element={<ProtectedRoute><AlbumDetailsPage /></ProtectedRoute>} />
-            <Route path="/artist/:id" element={<ProtectedRoute><ArtistDetailsPage /></ProtectedRoute>} />
-            <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
-            <Route path="/user/:username" element={<ProtectedRoute><PublicProfilePage /></ProtectedRoute>} />
-            <Route path="/search-users" element={<ProtectedRoute><UserSearchPage /></ProtectedRoute>} />
-            <Route path="/admin" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />
-            <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
-          </Routes>
+          <Suspense fallback={<RouteLoader />}>
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/explore" element={<ExplorePage />} />
+              <Route path="/lists/:id" element={<ListDetailsPage />} />
+              <Route path="/review/:id" element={<PublicReviewPage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<LoginPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/mobile-auth" element={<MobileAuthBridgePage />} />
+              <Route path="/search" element={<SearchResultsPage />} />
+              <Route path="/track/:id" element={<ProtectedRoute><TrackDetailsPage /></ProtectedRoute>} />
+              <Route path="/music/:id" element={<ProtectedRoute><TrackDetailsPage /></ProtectedRoute>} />
+              <Route path="/album/:id" element={<ProtectedRoute><AlbumDetailsPage /></ProtectedRoute>} />
+              <Route path="/artist/:id" element={<ProtectedRoute><ArtistDetailsPage /></ProtectedRoute>} />
+              <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+              <Route path="/user/:username" element={<ProtectedRoute><PublicProfilePage /></ProtectedRoute>} />
+              <Route path="/search-users" element={<ProtectedRoute><UserSearchPage /></ProtectedRoute>} />
+              <Route path="/admin" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />
+              <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+            </Routes>
+          </Suspense>
         </MainContent>
         <GlobalPlayer />
         <MobileBottomNav onOpenSearch={() => setMobileSearchOpen(true)} />

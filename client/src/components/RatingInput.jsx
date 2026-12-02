@@ -3,6 +3,7 @@ import { Box, Typography, alpha } from '@mui/material';
 import StarRoundedIcon from '@mui/icons-material/StarRounded';
 import StarOutlineRoundedIcon from '@mui/icons-material/StarOutlineRounded';
 import { getRatingMeta } from '../utils/ratingColor';
+import { hapticLight, hapticSuccess } from '../utils/haptics';
 
 const STAR_COUNT = 5;
 const MAX_SCORE = 10;
@@ -53,6 +54,8 @@ function RatingInput({ value, onChange, readOnly = false, size = 'large', hideHi
 
   const commit = (score) => {
     if (score === null || score === numericValue) return;
+    if (score === MAX_SCORE) hapticSuccess();
+    else hapticLight();
     onChange(score);
   };
 

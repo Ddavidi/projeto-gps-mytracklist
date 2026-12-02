@@ -2,12 +2,29 @@ import { useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
+const APP_LINK_HOSTS = new Set([
+  'projeto-gps-mytracklist.vercel.app',
+]);
+
+/**
+ * Converte uma URL externa do MyTrackList (Android App Link) em rota interna do React Router.
+ * Ex.: https://projeto-gps-mytracklist.vercel.app/r/42 -> /review/42
+ */
+function resolveInternalRoute(parsedUrl) {
+  let pathname = parsedUrl.pathname || '/';
+  if (/^\/r\/([^/]+)\/?$/.test(pathname)) {
+    pathname = pathname.replace(/^\/r\//, '/review/');
+  }
+  return `${pathname}${parsedUrl.search || ''}`;
+}
+
 /**
  * Integração nativa para Android e iOS via Capacitor:
  * - Intercepta o botão Voltar físico/gesto do Android para voltar telas no Router
  *   em vez de fechar o app imediatamente.
- * - Recebe Deep Links (`mytracklist://auth-callback` e `mytracklist://spotify-callback`)
- *   retornados pelo Chrome Custom Tabs após OAuth com Google ou Spotify.
+ * - Recebe Deep Links (`mytracklist://auth-callback`, `mytracklist://spotify-callback`)
+ *   e Android App Links (`https://projeto-gps-mytracklist.vercel.app/...`).
+ * - Abre a rota correta ao tocar em uma notificação push nativa (FCM).
  */
 export default function NativeAppBridge() {
   const navigate = useNavigate();
@@ -48,6 +65,7 @@ export default function NativeAppBridge() {
 
   useEffect(() => {
     let urlHandle = null;
+    let pushActionHandle = null;
 
     import('@capacitor/core')
       .then(({ Capacitor }) => {
@@ -65,8 +83,15 @@ export default function NativeAppBridge() {
 
               try {
                 const parsed = new URL(url);
-                const host = parsed.hostname || parsed.pathname.replace(/^\/+/, '');
 
+                // Android App Links (HTTPS da Vercel)
+                if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && APP_LINK_HOSTS.has(parsed.hostname)) {
+                  navigate(resolveInternalRoute(parsed), { replace: false });
+                  return;
+                }
+
+                // Custom Scheme (mytracklist://...)
+                const host = parsed.hostname || parsed.pathname.replace(/^\/+/, '');
                 if (host === 'auth-callback') {
                   const token = parsed.searchParams.get('token');
                   const isNewUser = parsed.searchParams.get('isNewUser') === '1';
@@ -86,13 +111,25 @@ export default function NativeAppBridge() {
             });
           })
           .catch(() => {});
+
+        import('@capacitor/push-notifications')
+          .then(({ PushNotifications }) => {
+            PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+              const targetUrl = action?.notification?.data?.url;
+              if (typeof targetUrl === 'string' && targetUrl.startsWith('/')) {
+                navigate(targetUrl);
+              }
+            }).then((handle) => {
+              pushActionHandle = handle;
+            });
+          })
+          .catch(() => {});
       })
       .catch(() => {});
 
     return () => {
-      if (urlHandle) {
-        urlHandle.remove();
-      }
+      if (urlHandle) urlHandle.remove();
+      if (pushActionHandle) pushActionHandle.remove();
     };
   }, [navigate, refreshUser]);
 

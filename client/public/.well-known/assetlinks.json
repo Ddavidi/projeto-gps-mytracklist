@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.mytracklist.app",
+      "sha256_cert_fingerprints": [
+        "E9:3C:BE:AD:C3:04:CD:EE:5B:56:47:FE:95:CD:98:2A:6D:AE:8E:08:EF:E2:8A:AF:91:EF:D5:89:A9:27:A9:AE"
+      ]
+    }
+  }
+]

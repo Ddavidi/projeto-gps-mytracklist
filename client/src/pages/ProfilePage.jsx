@@ -23,6 +23,7 @@ import ProfileDiaryWrapped from '../components/profile/ProfileDiaryWrapped';
 import ProfileListsAndBacklog from '../components/profile/ProfileListsAndBacklog';
 import ListenLaterModal from '../components/profile/ListenLaterModal';
 import EditProfileModal from '../components/profile/EditProfileModal';
+import PullToRefresh from '../components/PullToRefresh';
 
 function ProfilePage() {
   const { user, refreshUser } = useAuth();
@@ -222,7 +223,12 @@ function ProfilePage() {
     }
   };
 
+  const handleRefresh = async () => {
+    await Promise.all([refreshUser(), fetchData(true)]);
+  };
+
   return (
+    <PullToRefresh onRefresh={handleRefresh}>
     <Container maxWidth="lg" sx={{ py: { xs: 2.5, md: 4 } }} className="mtl-reveal">
       <Paper sx={{ borderRadius: 4, overflow: 'hidden', pb: 5 }}>
         <ProfileHeader
@@ -355,6 +361,7 @@ function ProfilePage() {
         }}
       />
     </Container>
+    </PullToRefresh>
   );
 }
 

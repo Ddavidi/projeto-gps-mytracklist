@@ -285,7 +285,7 @@ export class ControllerFactory {
         )
       `);
 
-      // PostgreSQL schema — retenção: notificações push (Web Push), meta anual e lembretes
+      // PostgreSQL schema — retenção: notificações push (Web Push + FCM nativo), meta anual e lembretes
       await database.exec(`
         CREATE TABLE IF NOT EXISTS push_subscriptions (
           id SERIAL PRIMARY KEY,
@@ -293,6 +293,16 @@ export class ControllerFactory {
           endpoint TEXT NOT NULL UNIQUE,
           p256dh TEXT NOT NULL,
           auth TEXT NOT NULL,
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        )
+      `);
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS native_push_tokens (
+          id SERIAL PRIMARY KEY,
+          user_id INTEGER NOT NULL,
+          token TEXT NOT NULL UNIQUE,
+          platform TEXT NOT NULL DEFAULT 'android',
           created_at TIMESTAMPTZ DEFAULT NOW(),
           FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
         )
@@ -638,6 +648,16 @@ export class ControllerFactory {
           endpoint TEXT NOT NULL UNIQUE,
           p256dh TEXT NOT NULL,
           auth TEXT NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        );
+      `);
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS native_push_tokens (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL,
+          token TEXT NOT NULL UNIQUE,
+          platform TEXT NOT NULL DEFAULT 'android',
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
         );

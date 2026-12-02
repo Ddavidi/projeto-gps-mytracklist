@@ -21,7 +21,7 @@ export default function PushToggle() {
   if (state === 'denied') {
     return (
       <Alert severity="info" sx={{ mb: 2 }}>
-        As notificações estão bloqueadas neste navegador. Para receber, libere nas configurações do site.
+        As notificações estão bloqueadas neste aparelho. Para receber, libere nas configurações do app ou navegador.
       </Alert>
     );
   }

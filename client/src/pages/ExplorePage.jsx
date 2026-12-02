@@ -29,6 +29,7 @@ import { getCommunityCharts } from '../services/reviews';
 import { getPublicLists } from '../services/lists';
 import { getExploreCharts } from '../services/spotify';
 import PlayButton from '../components/PlayButton';
+import PullToRefresh from '../components/PullToRefresh';
 import { getRatingColor } from '../utils/ratingColor';
 
 export default function ExplorePage() {
@@ -175,7 +176,26 @@ export default function ExplorePage() {
     );
   };
 
+  const handleRefresh = async () => {
+    const [chartsData, listsData, spotifyData] = await Promise.all([
+      getCommunityCharts({ type: itemType, period, sort, limit: 16 }).catch(() => null),
+      getPublicLists(6).catch(() => null),
+      getExploreCharts().catch(() => null),
+    ]);
+    if (chartsData) setCharts(chartsData);
+    if (listsData) setPublicLists(listsData);
+    if (spotifyData) {
+      setSpotifyExplore({
+        newReleases: spotifyData?.newReleases || [],
+        topGlobal: spotifyData?.topGlobal || [],
+        topBrazil: spotifyData?.topBrazil || [],
+        allTimeClassics: spotifyData?.allTimeClassics || [],
+      });
+    }
+  };
+
   return (
+    <PullToRefresh onRefresh={handleRefresh}>
     <Container maxWidth="lg" sx={{ py: { xs: 2.5, md: 5 } }} className="mtl-reveal">
       {/* Cabeçalho */}
       <Box sx={{ mb: 4 }}>
@@ -515,5 +535,6 @@ export default function ExplorePage() {
         )}
       </Box>
     </Container>
+    </PullToRefresh>
   );
 }

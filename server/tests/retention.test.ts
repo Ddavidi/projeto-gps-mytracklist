@@ -3,7 +3,14 @@ import { ReviewController } from '../src/controllers/ReviewController';
 import { SocialController } from '../src/controllers/SocialController';
 import { UserController } from '../src/controllers/UserController';
 import { ListenLaterController } from '../src/controllers/ListenLaterController';
-import { setPushSender, savePushSubscription, describeNotification } from '../src/services/NotificationService';
+import {
+  setPushSender,
+  setNativePushSender,
+  savePushSubscription,
+  saveNativePushToken,
+  removeNativePushToken,
+  describeNotification,
+} from '../src/services/NotificationService';
 import { IDatabase } from '../src/interfaces/IDatabase';
 import { createTestDatabase, resetDatabase } from './helpers/testDatabase';
 
@@ -66,6 +73,7 @@ describe('retenção (banco)', () => {
 
   afterAll(async () => {
     setPushSender(null);
+    setNativePushSender(null);
     await db.disconnect();
   });
 
@@ -195,6 +203,30 @@ describe('retenção (banco)', () => {
       expect(describeNotification('friend_reviewed_saved', 'Bob', { item_name: 'Blonde', rating: 9, item_type: 'album', item_id: 'x' }))
         .toMatchObject({ body: 'Bob deu 9/10 para Blonde, que está no seu Ouvir Depois.', url: '/album/x' });
       expect(describeNotification('listen_later_reminder', '', { item_name: 'Blonde', count: 3 }).body).toMatch(/Blonde e mais 2/);
+    });
+
+    it('push nativo (FCM) envia para tokens Android e apaga token expirado', async () => {
+      const nativeSent: { token: string; url: string; platform: string }[] = [];
+      setNativePushSender(async (token, payload, platform) => {
+        nativeSent.push({ token, url: payload.url, platform });
+      });
+      expect((await saveNativePushToken(db, alice, 'curto')).success).toBe(false);
+      await saveNativePushToken(db, alice, 'fcm_token_valido_android_123456', 'android');
+      await social.followUser(bob, alice);
+      expect(nativeSent).toEqual([
+        { token: 'fcm_token_valido_android_123456', url: '/profile?tab=social', platform: 'android' },
+      ]);
+
+      setNativePushSender(async () => {
+        throw Object.assign(new Error('unregistered'), { isUnregistered: true });
+      });
+      await social.followUser(carol, alice);
+      expect((await db.get('SELECT COUNT(*)::int AS n FROM native_push_tokens')).n).toBe(0);
+
+      await saveNativePushToken(db, alice, 'fcm_token_remover_9876543210', 'android');
+      await removeNativePushToken(db, alice, 'fcm_token_remover_9876543210');
+      expect((await db.get('SELECT COUNT(*)::int AS n FROM native_push_tokens')).n).toBe(0);
+      setNativePushSender(null);
     });
   });
 });

@@ -27,6 +27,7 @@ import api from '../services/api';
 import RetentionWidget from '../components/RetentionWidget';
 import FollowSuggestions from '../components/FollowSuggestions';
 import SpotifyRateSuggestions from '../components/SpotifyRateSuggestions';
+import PullToRefresh from '../components/PullToRefresh';
 
 function HomePage() {
   const { user, isAuthenticated } = useAuth();
@@ -37,6 +38,7 @@ function HomePage() {
 
   const [topAlbums, setTopAlbums] = useState([]);
   const [loadingTop, setLoadingTop] = useState(true);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
     const fetchTrending = async () => {
@@ -78,7 +80,12 @@ function HomePage() {
 
     fetchTrending();
     fetchTopAlbums();
-  }, [isAuthenticated]);
+  }, [isAuthenticated, refreshTick]);
+
+  const handleRefresh = async () => {
+    setRefreshTick((n) => n + 1);
+    await new Promise((r) => setTimeout(r, 450));
+  };
 
   const TopRatedPanel = () => (
     <Paper sx={{ p: 3, borderRadius: 3.5 }}>
@@ -419,6 +426,7 @@ function HomePage() {
   // HOME LOGADA — VITRINE + FEED + TOP COMUNIDADE
   // ==========================================
   return (
+    <PullToRefresh onRefresh={handleRefresh}>
     <Container maxWidth="lg" sx={{ py: { xs: 3, md: 5 } }} className="mtl-reveal">
       {/* Cabeçalho compacto de boas-vindas */}
       <Box
@@ -479,7 +487,7 @@ function HomePage() {
           <Typography variant="h5" sx={{ mb: 2.5 }}>
             Atividades Recentes
           </Typography>
-          <FeedList />
+          <FeedList key={refreshTick} />
         </Grid>
 
         <Grid size={{ xs: 12, md: 4 }}>
@@ -490,6 +498,7 @@ function HomePage() {
         </Grid>
       </Grid>
     </Container>
+    </PullToRefresh>
   );
 }
 

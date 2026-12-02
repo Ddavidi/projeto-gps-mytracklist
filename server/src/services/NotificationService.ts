@@ -1,12 +1,14 @@
+import crypto from 'crypto';
 import webpush from 'web-push';
 import { IDatabase } from '../interfaces/IDatabase';
 
 /**
  * Notificações: grava no banco (aparecem no sino do app) e, se a pessoa ativou,
- * manda também um push para o navegador/celular (Web Push).
+ * manda também um push para:
+ * - Navegador / PWA (Web Push via VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY)
+ * - App nativo Android / iOS (Firebase Cloud Messaging HTTP v1 via FIREBASE_SERVICE_ACCOUNT_JSON)
  *
- * Push precisa das variáveis VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY e VAPID_SUBJECT.
- * Sem elas o push fica desligado e as notificações continuam só dentro do app.
+ * Sem as chaves configuradas, o push fica desligado e as notificações continuam só dentro do app.
  */
 
 export type NotificationType =
@@ -35,17 +37,61 @@ export interface PushPayload {
 }
 
 type Sender = (subscription: webpush.PushSubscription, payload: string) => Promise<unknown>;
+type NativeSender = (token: string, payload: PushPayload, platform: string) => Promise<unknown>;
+
+interface FirebaseServiceAccount {
+  project_id: string;
+  client_email: string;
+  private_key: string;
+}
 
 let vapidReady: boolean | null = null;
 let customSender: Sender | null = null;
+let customNativeSender: NativeSender | null = null;
+let cachedServiceAccount: FirebaseServiceAccount | null | undefined = undefined;
+let cachedFcmAccessToken: { token: string; expiresAt: number } | null = null;
 
-/** Para os testes: substitui o envio real de push. */
+/** Para os testes: substitui o envio real de Web Push. */
 export function setPushSender(sender: Sender | null) {
   customSender = sender;
 }
 
+/** Para os testes: substitui o envio real de FCM (push nativo Android/iOS). */
+export function setNativePushSender(sender: NativeSender | null) {
+  customNativeSender = sender;
+}
+
 export function getVapidPublicKey(): string | null {
   return process.env.VAPID_PUBLIC_KEY || null;
+}
+
+function getFirebaseServiceAccount(): FirebaseServiceAccount | null {
+  if (cachedServiceAccount !== undefined) return cachedServiceAccount;
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (!raw) {
+    cachedServiceAccount = null;
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed?.project_id && parsed?.client_email && parsed?.private_key) {
+      cachedServiceAccount = {
+        project_id: String(parsed.project_id),
+        client_email: String(parsed.client_email),
+        private_key: String(parsed.private_key).replace(/\\n/g, '\n'),
+      };
+      return cachedServiceAccount;
+    }
+  } catch (err) {
+    console.error('FIREBASE_SERVICE_ACCOUNT_JSON inválido, FCM desligado:', err);
+  }
+  cachedServiceAccount = null;
+  return null;
+}
+
+export function isNativePushEnabled(): boolean {
+  if (customNativeSender) return true;
+  return Boolean(getFirebaseServiceAccount());
 }
 
 export function isPushEnabled(): boolean {
@@ -65,6 +111,102 @@ export function isPushEnabled(): boolean {
     vapidReady = false;
   }
   return vapidReady;
+}
+
+function base64UrlEncode(input: string | Buffer): string {
+  return Buffer.from(input)
+    .toString('base64')
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+}
+
+async function getFcmAccessToken(sa: FirebaseServiceAccount): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  if (cachedFcmAccessToken && cachedFcmAccessToken.expiresAt > now + 120) {
+    return cachedFcmAccessToken.token;
+  }
+
+  const header = base64UrlEncode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const claimSet = base64UrlEncode(
+    JSON.stringify({
+      iss: sa.client_email,
+      scope: 'https://www.googleapis.com/auth/firebase.messaging',
+      aud: 'https://oauth2.googleapis.com/token',
+      iat: now,
+      exp: now + 3600,
+    })
+  );
+  const unsignedJwt = `${header}.${claimSet}`;
+  const signer = crypto.createSign('RSA-SHA256');
+  signer.update(unsignedJwt);
+  const signature = base64UrlEncode(signer.sign(sa.private_key));
+  const assertion = `${unsignedJwt}.${signature}`;
+
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`FCM OAuth error (${res.status}): ${errText}`);
+  }
+
+  const data: any = await res.json();
+  cachedFcmAccessToken = {
+    token: data.access_token,
+    expiresAt: now + Number(data.expires_in || 3600),
+  };
+  return cachedFcmAccessToken.token;
+}
+
+async function sendFcmNotification(token: string, payload: PushPayload): Promise<void> {
+  const sa = getFirebaseServiceAccount();
+  if (!sa) return;
+
+  const accessToken = await getFcmAccessToken(sa);
+  const res = await fetch(
+    `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/messages:send`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        message: {
+          token,
+          notification: {
+            title: payload.title,
+            body: payload.body,
+          },
+          data: {
+            url: payload.url || '/',
+            tag: payload.tag || 'mytracklist',
+          },
+          android: {
+            priority: 'high',
+            notification: {
+              tag: payload.tag || 'mytracklist',
+            },
+          },
+        },
+      }),
+    }
+  );
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => '');
+    const err: any = new Error(`FCM send error (${res.status}): ${errBody}`);
+    err.statusCode = res.status;
+    err.isUnregistered = res.status === 404 || /UNREGISTERED|INVALID_ARGUMENT/i.test(errBody);
+    throw err;
+  }
 }
 
 const ITEM_PATH: Record<string, string> = { album: '/album/', track: '/track/', artist: '/artist/' };
@@ -110,24 +252,47 @@ export function describeNotification(type: string, actorName: string, data: any 
 }
 
 export async function sendPushToUser(db: IDatabase, userId: number, payload: PushPayload): Promise<number> {
-  if (!isPushEnabled()) return 0;
-  const subs = await db.all('SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?', [userId]);
   let sent = 0;
-  const body = JSON.stringify(payload);
-  for (const sub of subs) {
-    const subscription = { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } };
-    try {
-      await (customSender ? customSender(subscription, body) : webpush.sendNotification(subscription, body, { TTL: 60 * 60 * 24 }));
-      sent++;
-    } catch (err: any) {
-      // 404/410: inscrição expirada (app desinstalado, permissão revogada) — apaga.
-      if (err?.statusCode === 404 || err?.statusCode === 410) {
-        await db.run('DELETE FROM push_subscriptions WHERE id = ?', [sub.id]);
-      } else {
-        console.error('Falha ao enviar push:', err?.statusCode || err?.message || err);
+
+  // 1. Web Push (navegador / PWA)
+  if (isPushEnabled()) {
+    const subs = await db.all('SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?', [userId]);
+    const body = JSON.stringify(payload);
+    for (const sub of subs) {
+      const subscription = { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } };
+      try {
+        await (customSender ? customSender(subscription, body) : webpush.sendNotification(subscription, body, { TTL: 60 * 60 * 24 }));
+        sent++;
+      } catch (err: any) {
+        // 404/410: inscrição expirada (app desinstalado, permissão revogada) — apaga.
+        if (err?.statusCode === 404 || err?.statusCode === 410) {
+          await db.run('DELETE FROM push_subscriptions WHERE id = ?', [sub.id]);
+        } else {
+          console.error('Falha ao enviar push:', err?.statusCode || err?.message || err);
+        }
       }
     }
   }
+
+  // 2. Native Push (FCM Android / iOS)
+  if (isNativePushEnabled()) {
+    const tokens = await db.all('SELECT id, token, platform FROM native_push_tokens WHERE user_id = ?', [userId]);
+    for (const row of tokens) {
+      try {
+        await (customNativeSender
+          ? customNativeSender(row.token, payload, row.platform || 'android')
+          : sendFcmNotification(row.token, payload));
+        sent++;
+      } catch (err: any) {
+        if (err?.isUnregistered || err?.statusCode === 404 || err?.statusCode === 410) {
+          await db.run('DELETE FROM native_push_tokens WHERE id = ?', [row.id]);
+        } else {
+          console.error('Falha ao enviar push nativo (FCM):', err?.statusCode || err?.message || err);
+        }
+      }
+    }
+  }
+
   return sent;
 }
 
@@ -145,13 +310,13 @@ export async function createNotification(db: IDatabase, n: NewNotification): Pro
     console.error('Falha ao gravar notificação:', err);
     return;
   }
-  if (!isPushEnabled()) return;
+  if (!isPushEnabled() && !isNativePushEnabled()) return;
   const pushTask = (async () => {
     const actor = await db.get('SELECT name, username FROM users WHERE id = ?', [n.actorId]);
     const payload = describeNotification(n.type, actor?.name || actor?.username || '', n.data || {}, n.referenceId);
     await sendPushToUser(db, n.userId, { ...payload, tag: n.type });
   })().catch((err) => console.error('Falha no push:', err));
-  if (customSender) await pushTask; // nos testes, espera para poder conferir
+  if (customSender || customNativeSender) await pushTask; // nos testes, espera para poder conferir
 }
 
 export async function savePushSubscription(db: IDatabase, userId: number, sub: any) {
@@ -172,5 +337,25 @@ export async function savePushSubscription(db: IDatabase, userId: number, sub: a
 
 export async function removePushSubscription(db: IDatabase, userId: number, endpoint: string) {
   await db.run('DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?', [userId, String(endpoint || '')]);
+  return { success: true };
+}
+
+export async function saveNativePushToken(db: IDatabase, userId: number, token: string, platform = 'android') {
+  const cleanToken = String(token || '').trim();
+  const cleanPlatform = platform === 'ios' ? 'ios' : 'android';
+  if (cleanToken.length < 16) {
+    return { success: false, message: 'Token de push nativo inválido.' };
+  }
+  const existing = await db.get('SELECT id FROM native_push_tokens WHERE token = ?', [cleanToken]);
+  if (existing) {
+    await db.run('UPDATE native_push_tokens SET user_id = ?, platform = ? WHERE id = ?', [userId, cleanPlatform, existing.id]);
+  } else {
+    await db.run('INSERT INTO native_push_tokens (user_id, token, platform) VALUES (?, ?, ?)', [userId, cleanToken, cleanPlatform]);
+  }
+  return { success: true };
+}
+
+export async function removeNativePushToken(db: IDatabase, userId: number, token: string) {
+  await db.run('DELETE FROM native_push_tokens WHERE user_id = ? AND token = ?', [userId, String(token || '').trim()]);
   return { success: true };
 }

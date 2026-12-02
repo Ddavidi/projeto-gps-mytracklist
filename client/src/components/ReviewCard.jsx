@@ -29,6 +29,7 @@ import PlayButton from './PlayButton';
 import ShareCardModal from './ShareCardModal';
 import { getPublicReviewUrl } from '../utils/publicLinks';
 import { getRatingMeta } from '../utils/ratingColor';
+import { hapticLight } from '../utils/haptics';
 
 const TYPE_LABEL = {
   track: 'Música',
@@ -67,6 +68,7 @@ function ReviewCard({ review }) {
         setLiked(false);
         setLikesCount((prev) => Math.max(0, prev - 1));
       } else {
+        hapticLight();
         await api.post(`/social/reviews/${review.id}/like`);
         setLiked(true);
         setLikesCount((prev) => prev + 1);

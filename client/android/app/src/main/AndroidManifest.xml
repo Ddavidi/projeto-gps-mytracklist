@@ -29,6 +29,19 @@
                 <data android:scheme="mytracklist" />
             </intent-filter>
 
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="projeto-gps-mytracklist.vercel.app" android:pathPrefix="/r/" />
+                <data android:scheme="https" android:host="projeto-gps-mytracklist.vercel.app" android:pathPrefix="/review/" />
+                <data android:scheme="https" android:host="projeto-gps-mytracklist.vercel.app" android:pathPrefix="/user/" />
+                <data android:scheme="https" android:host="projeto-gps-mytracklist.vercel.app" android:pathPrefix="/lists/" />
+                <data android:scheme="https" android:host="projeto-gps-mytracklist.vercel.app" android:pathPrefix="/album/" />
+                <data android:scheme="https" android:host="projeto-gps-mytracklist.vercel.app" android:pathPrefix="/track/" />
+                <data android:scheme="https" android:host="projeto-gps-mytracklist.vercel.app" android:pathPrefix="/artist/" />
+            </intent-filter>
+
         </activity>
 
         <provider
