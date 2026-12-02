@@ -779,6 +779,19 @@ export class ClubController {
       return { success: false, status: 400, message: 'Selecione um álbum válido.' };
     }
 
+    // Não permite recomendar um álbum que o amigo secreto já avaliou
+    const alreadyReviewed = await this.db.get(
+      `SELECT id FROM reviews WHERE "userId" = ? AND item_type = 'album' AND item_id = ? LIMIT 1`,
+      [Number(pair.receiver_id), albumId]
+    );
+    if (alreadyReviewed) {
+      return {
+        success: false,
+        status: 400,
+        message: 'Seu amigo secreto já avaliou este álbum! Escolha outro disco para surpreendê-lo.',
+      };
+    }
+
     await this.db.run(
       'UPDATE club_secret_santa_pairs SET album_id = ?, album_name = ?, album_artist = ?, album_image_url = ?, gift_note = ? WHERE id = ?',
       [albumId, albumName, pick.albumArtist || '', pick.albumImageUrl || '', String(pick.giftNote || '').trim().slice(0, 240), pair.id]
@@ -960,6 +973,15 @@ export class ClubController {
     const myGivenPair = (pairs || []).find((p: any) => Number(p.giver_id) === requesterId) || null;
     const myReceivedPair = (pairs || []).find((p: any) => Number(p.receiver_id) === requesterId) || null;
 
+    let receiverReviewedAlbumIds: string[] = [];
+    if (santa.status === 'picking' && myGivenPair) {
+      const reviewedRows = await this.db.all(
+        `SELECT item_id FROM reviews WHERE "userId" = ? AND item_type = 'album'`,
+        [Number(myGivenPair.receiver_id)]
+      );
+      receiverReviewedAlbumIds = (reviewedRows || []).map((r: any) => String(r.item_id));
+    }
+
     const myAssignment = myGivenPair
       ? {
           receiver_id: Number(myGivenPair.receiver_id),
@@ -971,6 +993,7 @@ export class ClubController {
           album_artist: myGivenPair.album_artist || null,
           album_image_url: myGivenPair.album_image_url || null,
           gift_note: myGivenPair.gift_note || '',
+          receiver_reviewed_album_ids: receiverReviewedAlbumIds,
         }
       : null;
 

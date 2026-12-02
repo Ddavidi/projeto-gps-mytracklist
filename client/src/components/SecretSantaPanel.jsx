@@ -417,19 +417,36 @@ export default function SecretSantaPanel({ clubId, members = [] }) {
 
                   {albumResults.length > 0 && (
                     <List dense sx={{ mt: 1, maxHeight: 260, overflowY: 'auto' }}>
-                      {albumResults.map((alb) => (
-                        <ListItemButton key={alb.id} disabled={savingPick} onClick={() => handlePickGift(alb)} sx={{ borderRadius: 2 }}>
-                          <ListItemAvatar>
-                            <Avatar variant="rounded" src={alb.imageUrl} sx={{ width: 40, height: 40 }} />
-                          </ListItemAvatar>
-                          <ListItemText
-                            primary={alb.name}
-                            secondary={alb.artist}
-                            primaryTypographyProps={{ variant: 'body2', fontWeight: 600, noWrap: true }}
-                            secondaryTypographyProps={{ variant: 'caption', noWrap: true }}
-                          />
-                        </ListItemButton>
-                      ))}
+                      {albumResults.map((alb) => {
+                        const alreadyReviewed = (santa.myAssignment.receiver_reviewed_album_ids || []).includes(alb.id);
+                        return (
+                          <ListItemButton
+                            key={alb.id}
+                            disabled={savingPick || alreadyReviewed}
+                            onClick={() => handlePickGift(alb)}
+                            sx={{ borderRadius: 2, opacity: alreadyReviewed ? 0.6 : 1 }}
+                          >
+                            <ListItemAvatar>
+                              <Avatar variant="rounded" src={alb.imageUrl} sx={{ width: 40, height: 40 }} />
+                            </ListItemAvatar>
+                            <ListItemText
+                              primary={alb.name}
+                              secondary={alb.artist}
+                              primaryTypographyProps={{ variant: 'body2', fontWeight: 600, noWrap: true }}
+                              secondaryTypographyProps={{ variant: 'caption', noWrap: true }}
+                            />
+                            {alreadyReviewed && (
+                              <Chip
+                                size="small"
+                                label="Já avaliado"
+                                color="warning"
+                                variant="outlined"
+                                sx={{ ml: 1, height: 22, fontSize: '0.7rem', fontWeight: 700, flexShrink: 0 }}
+                              />
+                            )}
+                          </ListItemButton>
+                        );
+                      })}
                     </List>
                   )}
                 </Paper>

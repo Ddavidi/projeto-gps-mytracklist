@@ -162,6 +162,12 @@ describe('Clube do Álbum (3 modos) e Feedback', () => {
     expect(stateB1.secretSanta?.myAssignment?.receiver_id).not.toBe(bob);
     expect(stateC1.secretSanta?.myAssignment?.receiver_id).not.toBe(carol);
 
+    // Não pode recomendar álbum que o amigo secreto já avaliou
+    const aliceReceiverId = stateA1.secretSanta!.myAssignment!.receiver_id;
+    await reviews.createReview(aliceReceiverId, 'album', 'already-heard', 8, 'Já ouvi');
+    const blockedGift = await clubs.pickSecretSantaAlbum(clubId, alice, { albumId: 'already-heard', albumName: 'Já Ouvido' });
+    expect(blockedGift.success).toBe(false);
+
     // Cada um escolhe 1 álbum presente (último a escolher dispara fase 'listening')
     await clubs.pickSecretSantaAlbum(clubId, alice, { albumId: 'gift-a', albumName: 'Presente A', giftNote: 'Dica A' });
     await clubs.pickSecretSantaAlbum(clubId, bob, { albumId: 'gift-b', albumName: 'Presente B', giftNote: 'Dica B' });
