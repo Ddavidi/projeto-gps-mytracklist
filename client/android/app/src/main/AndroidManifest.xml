@@ -37,6 +37,7 @@
                 <data android:scheme="https" android:host="projeto-gps-mytracklist.vercel.app" android:pathPrefix="/review/" />
                 <data android:scheme="https" android:host="projeto-gps-mytracklist.vercel.app" android:pathPrefix="/user/" />
                 <data android:scheme="https" android:host="projeto-gps-mytracklist.vercel.app" android:pathPrefix="/lists/" />
+                <data android:scheme="https" android:host="projeto-gps-mytracklist.vercel.app" android:pathPrefix="/clubs/" />
                 <data android:scheme="https" android:host="projeto-gps-mytracklist.vercel.app" android:pathPrefix="/album/" />
                 <data android:scheme="https" android:host="projeto-gps-mytracklist.vercel.app" android:pathPrefix="/track/" />
                 <data android:scheme="https" android:host="projeto-gps-mytracklist.vercel.app" android:pathPrefix="/artist/" />

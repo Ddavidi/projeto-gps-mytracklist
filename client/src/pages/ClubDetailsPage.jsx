@@ -121,8 +121,10 @@ export default function ClubDetailsPage() {
 
   const handleCopyCode = () => {
     if (!data?.club?.invite_code) return;
-    navigator.clipboard?.writeText(data.club.invite_code).catch(() => {});
-    setInfo(`Código ${data.club.invite_code} copiado! Envie para seus amigos entrarem.`);
+    const webOrigin = (import.meta.env.VITE_WEB_APP_URL || window.location.origin).replace(/\/+$/, '');
+    const inviteUrl = `${webOrigin}/clubs/join/${data.club.invite_code}`;
+    navigator.clipboard?.writeText(inviteUrl).catch(() => {});
+    setInfo(`Link de convite copiado! Quem abrir entra direto no clube (código ${data.club.invite_code}).`);
   };
 
   const handleSearchAlbum = async (e) => {
