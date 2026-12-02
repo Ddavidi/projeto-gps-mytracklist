@@ -11,6 +11,11 @@ import {
   TextField,
   CircularProgress,
   Chip,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Button,
   alpha,
 } from '@mui/material';
 import FavoriteIcon from '@mui/icons-material/Favorite';
@@ -19,11 +24,14 @@ import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
 import SendIcon from '@mui/icons-material/Send';
 import AlbumIcon from '@mui/icons-material/Album';
 import ShareOutlinedIcon from '@mui/icons-material/ShareOutlined';
+import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
 import RepeatIcon from '@mui/icons-material/Repeat';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
 import { getReviewComments, addReviewComment } from '../services/reviews';
+import { reportContent } from '../services/social';
+import { useAuth } from '../context/AuthContext';
 import { formatDateShort, formatDateTime } from '../utils/date';
 import PlayButton from './PlayButton';
 import ShareCardModal from './ShareCardModal';
@@ -38,6 +46,7 @@ const TYPE_LABEL = {
 };
 
 function ReviewCard({ review }) {
+  const { user: currentUser } = useAuth();
   const [liked, setLiked] = useState(Boolean(review.is_liked));
   const [likesCount, setLikesCount] = useState(Number(review.likes_count) || 0);
   const [likeLoading, setLikeLoading] = useState(false);
@@ -49,6 +58,10 @@ function ReviewCard({ review }) {
   const [loadingComments, setLoadingComments] = useState(false);
   const [spoilerRevealed, setSpoilerRevealed] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState('');
+  const [reportSending, setReportSending] = useState(false);
+  const [reportDone, setReportDone] = useState(false);
 
   useEffect(() => {
     setLiked(Boolean(review.is_liked));
@@ -386,9 +399,25 @@ function ReviewCard({ review }) {
           </Box>
         </Box>
 
-        <IconButton aria-label="Compartilhar card" onClick={() => setShareOpen(true)} size="small" sx={{ color: 'text.secondary', '&:hover': { color: 'primary.main' } }}>
-          <ShareOutlinedIcon fontSize="small" />
-        </IconButton>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <IconButton aria-label="Compartilhar card" onClick={() => setShareOpen(true)} size="small" sx={{ color: 'text.secondary', '&:hover': { color: 'primary.main' } }}>
+            <ShareOutlinedIcon fontSize="small" />
+          </IconButton>
+          {currentUser && currentUser.username !== authorUsername && (
+            <IconButton
+              aria-label="Denunciar avaliação"
+              onClick={() => {
+                setReportReason('');
+                setReportDone(false);
+                setReportOpen(true);
+              }}
+              size="small"
+              sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}
+            >
+              <FlagOutlinedIcon fontSize="small" />
+            </IconButton>
+          )}
+        </Box>
       </Box>
 
       <ShareCardModal
@@ -460,7 +489,7 @@ function ReviewCard({ review }) {
             <TextField
               fullWidth
               size="small"
-              placeholder="Escreva um comentário..."
+              placeholder="Escreva um comentário... (use @usuario para mencionar)"
               value={newComment}
               onChange={(e) => setNewComment(e.target.value)}
               onKeyDown={(e) => {
@@ -476,6 +505,57 @@ function ReviewCard({ review }) {
           </Box>
         </Box>
       </Collapse>
+
+      <Dialog open={reportOpen} onClose={() => !reportSending && setReportOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 800 }}>Denunciar avaliação</DialogTitle>
+        <DialogContent>
+          {reportDone ? (
+            <Typography variant="body2" color="primary.main" fontWeight={600}>
+              Denúncia enviada para análise da moderação. Obrigado por ajudar a manter a comunidade segura!
+            </Typography>
+          ) : (
+            <>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                Conte brevemente o motivo da denúncia (spam, ofensa, spoiler sem aviso, etc.).
+              </Typography>
+              <TextField
+                fullWidth
+                multiline
+                rows={3}
+                size="small"
+                placeholder="Descreva o motivo..."
+                value={reportReason}
+                onChange={(e) => setReportReason(e.target.value)}
+              />
+            </>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setReportOpen(false)} disabled={reportSending}>
+            {reportDone ? 'Fechar' : 'Cancelar'}
+          </Button>
+          {!reportDone && (
+            <Button
+              variant="contained"
+              color="error"
+              disabled={reportSending || reportReason.trim().length < 3}
+              onClick={async () => {
+                setReportSending(true);
+                try {
+                  await reportContent({ targetType: 'review', targetId: review.id, reason: reportReason.trim() });
+                  setReportDone(true);
+                } catch {
+                  // ignora
+                } finally {
+                  setReportSending(false);
+                }
+              }}
+            >
+              {reportSending ? 'Enviando...' : 'Enviar denúncia'}
+            </Button>
+          )}
+        </DialogActions>
+      </Dialog>
     </Card>
   );
 }

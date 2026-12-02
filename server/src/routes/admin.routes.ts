@@ -24,5 +24,26 @@ export function createAdminRouter(adminController: AdminController): Router {
     }
   });
 
+  /** GET /admin/reports — fila de moderação de denúncias */
+  router.get('/reports', async (_req: Request, res: Response) => {
+    const result = await adminController.getReports();
+    if (result.success) res.json({ reports: result.reports });
+    else res.status(500).json({ error: result.message });
+  });
+
+  /** PUT /admin/reports/:id — resolve ou descarta denúncia (com opção de apagar conteúdo) */
+  router.put('/reports/:id', async (req: Request, res: Response) => {
+    const reportId = Number(req.params.id);
+    if (isNaN(reportId)) {
+      res.status(400).json({ error: 'ID inválido.' });
+      return;
+    }
+    const status = req.body?.status === 'dismissed' ? 'dismissed' : 'resolved';
+    const deleteContent = Boolean(req.body?.deleteContent);
+    const result = await adminController.resolveReport(reportId, status, deleteContent);
+    if (result.success) res.json({ success: true });
+    else res.status(400).json({ error: result.message });
+  });
+
   return router;
 }

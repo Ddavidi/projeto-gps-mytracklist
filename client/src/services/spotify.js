@@ -102,13 +102,17 @@ export const getMultipleArtistDetails = async (artistIds) => {
   return map;
 };
 
-export const getTrending = async () => {
-  const response = await api.get('/spotify/trending');
+export const getTrending = async (forceRefresh = false) => {
+  const response = await api.get('/spotify/trending', {
+    params: forceRefresh ? { refresh: 1 } : undefined,
+  });
   return response.data;
 };
 
-export const getExploreCharts = async () => {
-  const response = await api.get('/spotify/explore');
+export const getExploreCharts = async (forceRefresh = false) => {
+  const response = await api.get('/spotify/explore', {
+    params: forceRefresh ? { refresh: 1 } : undefined,
+  });
   return response.data;
 };
 

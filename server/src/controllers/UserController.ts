@@ -921,4 +921,59 @@ export class UserController {
       return null;
     }
   }
+
+  /**
+   * Exporta todos os dados pessoais do utilizador (portabilidade LGPD / backup).
+   */
+  async exportUserData(userId: number) {
+    try {
+      const profile = await this.getUserById(userId);
+      if (!profile) return { success: false, message: 'Usuário não encontrado.' };
+
+      const [reviews, favorites, listenLater, lists, following, followers] = await Promise.all([
+        this.db.all('SELECT id, item_id, item_type, item_name, rating, review_text, listened_at, is_relisten, visibility, "createdAt", "updatedAt" FROM reviews WHERE "userId" = ? ORDER BY "createdAt" DESC', [userId]),
+        this.db.all('SELECT item_id, item_type, position, "createdAt" FROM user_favorites WHERE "userId" = ? ORDER BY position ASC', [userId]),
+        this.db.all('SELECT item_id, item_type, item_name, item_artist, created_at FROM listen_later WHERE user_id = ? ORDER BY created_at DESC', [userId]),
+        this.db.all('SELECT id, title, description, list_type, is_ranked, is_public, created_at FROM custom_lists WHERE user_id = ? ORDER BY created_at DESC', [userId]),
+        this.db.all('SELECT u.username, u.name, f."createdAt" FROM follows f JOIN users u ON u.id = f."followingId" WHERE f."followerId" = ?', [userId]),
+        this.db.all('SELECT u.username, u.name, f."createdAt" FROM follows f JOIN users u ON u.id = f."followerId" WHERE f."followingId" = ?', [userId]),
+      ]);
+
+      return {
+        success: true,
+        exportData: {
+          exportedAt: new Date().toISOString(),
+          profile,
+          reviews: reviews || [],
+          favorites: favorites || [],
+          listenLater: listenLater || [],
+          lists: lists || [],
+          following: following || [],
+          followers: followers || [],
+        },
+      };
+    } catch (error) {
+      console.error('Erro ao exportar dados do usuário:', error);
+      return { success: false, message: 'Falha ao exportar dados.' };
+    }
+  }
+
+  /**
+   * Exclui permanentemente a conta do utilizador e seus dados associados (ON DELETE CASCADE).
+   */
+  async deleteAccount(userId: number) {
+    try {
+      const user = await this.db.get('SELECT id, email FROM users WHERE id = ?', [userId]);
+      if (!user) return { success: false, message: 'Usuário não encontrado.' };
+
+      if (user.email) {
+        await this.db.run('DELETE FROM email_verifications WHERE LOWER(email) = LOWER(?)', [user.email]).catch(() => {});
+      }
+      await this.db.run('DELETE FROM users WHERE id = ?', [userId]);
+      return { success: true };
+    } catch (error) {
+      console.error('Erro ao excluir conta:', error);
+      return { success: false, message: 'Falha ao excluir conta.' };
+    }
+  }
 }

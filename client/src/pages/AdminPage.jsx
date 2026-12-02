@@ -1,20 +1,26 @@
 import React, { useState, useEffect } from 'react';
-import { Container, Typography, Box, Grid, Card, CardContent, CircularProgress, Alert, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Avatar } from '@mui/material';
+import { Container, Typography, Box, Grid, Card, CardContent, CircularProgress, Alert, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Avatar, Button, Chip } from '@mui/material';
 import PeopleIcon from '@mui/icons-material/People';
 import RateReviewIcon from '@mui/icons-material/RateReview';
-import { getAdminStats } from '../services/admin';
+import { getAdminStats, getAdminReports, resolveAdminReport } from '../services/admin';
 import { formatDate, formatDateTime } from '../utils/date';
 
 function AdminPage() {
   const [stats, setStats] = useState(null);
+  const [reports, setReports] = useState([]);
+  const [busyReportId, setBusyReportId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        const data = await getAdminStats();
+        const [data, reps] = await Promise.all([
+          getAdminStats(),
+          getAdminReports().catch(() => []),
+        ]);
         setStats(data);
+        setReports(reps || []);
       } catch {
         setError('Não foi possível carregar os dados do painel.');
       } finally {
@@ -23,6 +29,18 @@ function AdminPage() {
     };
     fetchStats();
   }, []);
+
+  const handleReportAction = async (reportId, status, deleteContent = false) => {
+    setBusyReportId(reportId);
+    try {
+      await resolveAdminReport(reportId, { status, deleteContent });
+      setReports((prev) => prev.map((r) => (r.id === reportId ? { ...r, status } : r)));
+    } catch {
+      // ignora
+    } finally {
+      setBusyReportId(null);
+    }
+  };
 
   if (loading) {
     return (
@@ -70,6 +88,71 @@ function AdminPage() {
           </Card>
         </Grid>
       </Grid>
+
+      <Typography variant="h5" fontWeight="bold" sx={{ mb: 2 }}>
+        Fila de Moderação ({reports.filter((r) => r.status === 'pending').length} pendentes)
+      </Typography>
+      <TableContainer component={Paper} sx={{ mb: 6, borderRadius: 2 }}>
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>Denunciante</TableCell>
+              <TableCell>Alvo</TableCell>
+              <TableCell>Motivo</TableCell>
+              <TableCell>Status</TableCell>
+              <TableCell align="right">Ações</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {reports.map((rep) => (
+              <TableRow key={rep.id}>
+                <TableCell>@{rep.reporter_username}</TableCell>
+                <TableCell>{rep.target_type} #{rep.target_id}</TableCell>
+                <TableCell>{rep.reason}</TableCell>
+                <TableCell>
+                  <Chip
+                    size="small"
+                    label={rep.status === 'pending' ? 'Pendente' : rep.status === 'resolved' ? 'Resolvida' : 'Descartada'}
+                    color={rep.status === 'pending' ? 'warning' : rep.status === 'resolved' ? 'success' : 'default'}
+                  />
+                </TableCell>
+                <TableCell align="right">
+                  {rep.status === 'pending' && (
+                    <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
+                      {rep.target_type !== 'user' && (
+                        <Button
+                          size="small"
+                          color="error"
+                          variant="contained"
+                          disabled={busyReportId === rep.id}
+                          onClick={() => handleReportAction(rep.id, 'resolved', true)}
+                          sx={{ textTransform: 'none' }}
+                        >
+                          Apagar conteúdo
+                        </Button>
+                      )}
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        disabled={busyReportId === rep.id}
+                        onClick={() => handleReportAction(rep.id, 'dismissed', false)}
+                        sx={{ textTransform: 'none' }}
+                      >
+                        Descartar
+                      </Button>
+                    </Box>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+            {reports.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={5} align="center">Nenhuma denúncia registrada</TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
 
       <Typography variant="h5" fontWeight="bold" sx={{ mb: 2 }}>
         Usuários Recentes

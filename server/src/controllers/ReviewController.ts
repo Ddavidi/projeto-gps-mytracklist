@@ -1,6 +1,6 @@
 import { IDatabase } from '../interfaces/IDatabase';
 import { checkReviewAccess } from '../utils/reviewAccess';
-import { createNotification } from '../services/NotificationService';
+import { createNotification, notifyMentions } from '../services/NotificationService';
 import { RetentionController } from './RetentionController';
 
 type ItemType = 'track' | 'album' | 'artist';
@@ -425,6 +425,7 @@ export class ReviewController {
       if (access.authorId !== userId) {
         await createNotification(this.db, { userId: access.authorId, actorId: userId, type: 'comment', referenceId: reviewId });
       }
+      await notifyMentions(this.db, content, userId, reviewId, [access.authorId]);
 
       return { success: true, commentId: result.lastInsertRowid };
     } catch (error) {

@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { getUserReviewsByUsername } from '../services/reviews';
 import { getUserFavorites } from '../services/favorites';
-import { followUser, unfollowUser, checkFollowStatus, getFollowers, getFollowing } from '../services/social';
+import { followUser, unfollowUser, checkFollowStatus, getFollowers, getFollowing, blockUser } from '../services/social';
 import { getMultipleTrackDetails, getMultipleAlbumDetails, getMultipleArtistDetails } from '../services/spotify';
 import { Container, Box, Paper, CircularProgress, Alert, Typography, Button, Divider, alpha } from '@mui/material';
 import { useAuth } from '../context/AuthContext';
@@ -25,6 +25,7 @@ import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
 
 function PublicProfilePage() {
   const { username } = useParams();
+  const navigate = useNavigate();
   const { user: currentUser } = useAuth();
 
   const [targetUser, setTargetUser] = useState(null);
@@ -180,6 +181,17 @@ function PublicProfilePage() {
 
   const isPrivateAndHidden = Boolean(targetUser?.is_private) && !isOwnProfile && !isFollowing;
 
+  const handleBlockUser = async () => {
+    if (!targetUser?.id) return;
+    if (!window.confirm(`Deseja bloquear @${targetUser.username}? Vocês deixarão de se seguir e não verão as avaliações um do outro.`)) return;
+    try {
+      await blockUser(targetUser.id);
+      navigate('/', { replace: true });
+    } catch {
+      // ignora
+    }
+  };
+
   return (
     <Container maxWidth="lg" sx={{ py: { xs: 2.5, md: 4 } }} className="mtl-reveal">
       <Paper sx={{ borderRadius: 4, overflow: 'hidden', pb: 5 }}>
@@ -204,6 +216,14 @@ function PublicProfilePage() {
             setTabIndex(6);
           }}
         />
+
+        {!isOwnProfile && targetUser?.id && (
+          <Box sx={{ px: { xs: 2.5, sm: 4 }, pb: 1, display: 'flex', justifyContent: 'flex-end' }}>
+            <Button size="small" color="error" variant="text" onClick={handleBlockUser} sx={{ textTransform: 'none', opacity: 0.8 }}>
+              Bloquear @{targetUser.username}
+            </Button>
+          </Box>
+        )}
 
         <Box sx={{ px: { xs: 2.5, sm: 4 } }}>
           {isPrivateAndHidden ? (

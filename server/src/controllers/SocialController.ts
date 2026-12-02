@@ -320,10 +320,54 @@ export class SocialController {
   }
 
   /**
-   * Retorna o feed social: avaliações recentes dos utilizadores seguidos.
+   * Retorna o feed social:
+   * - scope = 'following': avaliações recentes dos utilizadores seguidos
+   * - scope = 'community': avaliações públicas recentes da comunidade
+   * - itemType = 'all' | 'album' | 'track' | 'artist'
+   * Filtra usuários bloqueados em ambos os sentidos.
    */
-  async getFeed(userId: number, limit: number = 20, offset: number = 0) {
+  async getFeed(
+    userId: number,
+    limit: number = 20,
+    offset: number = 0,
+    scope: 'following' | 'community' = 'following',
+    itemType: 'all' | ItemType = 'all'
+  ) {
     try {
+      const conditions: string[] = [
+        `NOT EXISTS (
+          SELECT 1 FROM user_blocks ub
+          WHERE (ub.blocker_id = ? AND ub.blocked_id = r."userId")
+             OR (ub.blocker_id = r."userId" AND ub.blocked_id = ?)
+        )`,
+      ];
+      const params: any[] = [userId, userId, userId];
+
+      if (scope === 'community') {
+        conditions.push(`COALESCE(r.visibility, 'public') = 'public'`);
+        conditions.push(`(u.is_private IS NULL OR u.is_private = false OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f."followerId" = ? AND f."followingId" = u.id))`);
+        params.push(userId, userId);
+      } else {
+        conditions.push(`r."userId" IN (SELECT "followingId" FROM follows WHERE "followerId" = ?)`);
+        conditions.push(`(
+          COALESCE(r.visibility, 'public') = 'public'
+          OR (
+            r.visibility = 'close_friends'
+            AND EXISTS (
+              SELECT 1 FROM close_friends cf WHERE cf.user_id = r."userId" AND cf.friend_id = ?
+            )
+          )
+        )`);
+        params.push(userId, userId);
+      }
+
+      if (itemType && itemType !== 'all') {
+        conditions.push(`r.item_type = ?`);
+        params.push(itemType);
+      }
+
+      params.push(limit, offset);
+
       const rows = await this.db.all(
         `SELECT
            r.id,
@@ -350,21 +394,10 @@ export class SocialController {
            (SELECT COUNT(*) FROM review_comments rc WHERE rc.review_id = r.id) as comments_count
          FROM reviews r
          JOIN users u ON u.id = r."userId"
-         WHERE r."userId" IN (
-           SELECT "followingId" FROM follows WHERE "followerId" = ?
-         )
-         AND (
-           COALESCE(r.visibility, 'public') = 'public'
-           OR (
-             r.visibility = 'close_friends'
-             AND EXISTS (
-               SELECT 1 FROM close_friends cf WHERE cf.user_id = r."userId" AND cf.friend_id = ?
-             )
-           )
-         )
+         WHERE ${conditions.join(' AND ')}
          ORDER BY r."createdAt" DESC
          LIMIT ? OFFSET ?`,
-        [userId, userId, userId, limit, offset]
+        params
       );
       const feed = (rows || []).map((row: any) => ({
         ...row,
@@ -376,6 +409,93 @@ export class SocialController {
     } catch (error) {
       console.error('Erro ao buscar feed:', error);
       return { success: false, message: 'Falha ao buscar feed.' };
+    }
+  }
+
+  /**
+   * Recomendações personalizadas ("Para você"):
+   * Álbuns/faixas bem avaliados (>= 8) por amigos seguidos (ou comunidade) que o usuário ainda não avaliou.
+   */
+  async getRecommendations(userId: number, limit: number = 8) {
+    try {
+      const friendRecs = await this.db.all(
+        `SELECT
+           r.item_id,
+           r.item_type,
+           MAX(r.item_name) as item_name,
+           MAX(r.item_image_url) as item_image_url,
+           ROUND(AVG(r.rating), 1) as avg_rating,
+           COUNT(DISTINCT r."userId") as friends_count,
+           MAX(u.username) as sample_username
+         FROM reviews r
+         JOIN users u ON u.id = r."userId"
+         WHERE r."userId" IN (SELECT "followingId" FROM follows WHERE "followerId" = ?)
+           AND r.rating >= 8
+           AND COALESCE(r.visibility, 'public') = 'public'
+           AND r.item_name IS NOT NULL AND r.item_name != ''
+           AND NOT EXISTS (
+             SELECT 1 FROM reviews mine
+             WHERE mine."userId" = ? AND mine.item_id = r.item_id AND mine.item_type = r.item_type
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM user_blocks ub
+             WHERE (ub.blocker_id = ? AND ub.blocked_id = r."userId")
+                OR (ub.blocker_id = r."userId" AND ub.blocked_id = ?)
+           )
+         GROUP BY r.item_id, r.item_type
+         ORDER BY friends_count DESC, avg_rating DESC
+         LIMIT ?`,
+        [userId, userId, userId, userId, limit]
+      );
+
+      if (friendRecs && friendRecs.length >= 4) {
+        return { success: true, recommendations: friendRecs, source: 'friends' };
+      }
+
+      const communityRecs = await this.db.all(
+        `SELECT
+           r.item_id,
+           r.item_type,
+           MAX(r.item_name) as item_name,
+           MAX(r.item_image_url) as item_image_url,
+           ROUND(AVG(r.rating), 1) as avg_rating,
+           COUNT(DISTINCT r."userId") as friends_count,
+           MAX(u.username) as sample_username
+         FROM reviews r
+         JOIN users u ON u.id = r."userId"
+         WHERE r."userId" != ?
+           AND r.rating >= 8
+           AND COALESCE(r.visibility, 'public') = 'public'
+           AND r.item_name IS NOT NULL AND r.item_name != ''
+           AND NOT EXISTS (
+             SELECT 1 FROM reviews mine
+             WHERE mine."userId" = ? AND mine.item_id = r.item_id AND mine.item_type = r.item_type
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM user_blocks ub
+             WHERE (ub.blocker_id = ? AND ub.blocked_id = r."userId")
+                OR (ub.blocker_id = r."userId" AND ub.blocked_id = ?)
+           )
+         GROUP BY r.item_id, r.item_type
+         ORDER BY friends_count DESC, avg_rating DESC
+         LIMIT ?`,
+        [userId, userId, userId, userId, limit]
+      );
+
+      const seen = new Set<string>();
+      const merged = [...(friendRecs || []), ...(communityRecs || [])]
+        .filter((item: any) => {
+          const k = `${item.item_type}:${item.item_id}`;
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        })
+        .slice(0, limit);
+
+      return { success: true, recommendations: merged, source: friendRecs?.length ? 'mixed' : 'community' };
+    } catch (error) {
+      console.error('Erro ao gerar recomendações:', error);
+      return { success: false, message: 'Falha ao gerar recomendações.' };
     }
   }
 
@@ -657,6 +777,79 @@ export class SocialController {
     } catch (error) {
       console.error('Erro ao remover Close Friend:', error);
       return { success: false, message: 'Falha ao remover amigo do Close Friends.' };
+    }
+  }
+
+  // =====================
+  // Bloqueio e Denúncias
+  // =====================
+
+  async blockUser(blockerId: number, blockedId: number) {
+    if (blockerId === blockedId) {
+      return { success: false, message: 'Você não pode bloquear a si mesmo.' };
+    }
+    try {
+      await this.db.run(
+        'INSERT INTO user_blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, CURRENT_TIMESTAMP)',
+        [blockerId, blockedId]
+      ).catch((err: any) => {
+        if (err.code !== 'SQLITE_CONSTRAINT_UNIQUE' && err.code !== '23505') throw err;
+      });
+      // Remove vínculos sociais em ambos os sentidos
+      await this.db.run('DELETE FROM follows WHERE ("followerId" = ? AND "followingId" = ?) OR ("followerId" = ? AND "followingId" = ?)', [blockerId, blockedId, blockedId, blockerId]);
+      await this.db.run('DELETE FROM follow_requests WHERE (requester_id = ? AND target_id = ?) OR (requester_id = ? AND target_id = ?)', [blockerId, blockedId, blockedId, blockerId]);
+      await this.db.run('DELETE FROM close_friends WHERE (user_id = ? AND friend_id = ?) OR (user_id = ? AND friend_id = ?)', [blockerId, blockedId, blockedId, blockerId]);
+      return { success: true };
+    } catch (error) {
+      console.error('Erro ao bloquear usuário:', error);
+      return { success: false, message: 'Falha ao bloquear usuário.' };
+    }
+  }
+
+  async unblockUser(blockerId: number, blockedId: number) {
+    try {
+      await this.db.run('DELETE FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?', [blockerId, blockedId]);
+      return { success: true };
+    } catch (error) {
+      console.error('Erro ao desbloquear usuário:', error);
+      return { success: false, message: 'Falha ao desbloquear usuário.' };
+    }
+  }
+
+  async getBlockedUsers(userId: number) {
+    try {
+      const users = await this.db.all(
+        `SELECT u.id, u.username, u.name, u.avatar_url, ub.created_at as blocked_at
+         FROM user_blocks ub
+         JOIN users u ON u.id = ub.blocked_id
+         WHERE ub.blocker_id = ?
+         ORDER BY ub.created_at DESC`,
+        [userId]
+      );
+      return { success: true, blockedUsers: users || [] };
+    } catch (error) {
+      console.error('Erro ao listar bloqueados:', error);
+      return { success: false, message: 'Falha ao listar usuários bloqueados.' };
+    }
+  }
+
+  async reportContent(reporterId: number, targetType: string, targetId: number, reason: string) {
+    const cleanReason = String(reason || '').trim();
+    if (!['review', 'comment', 'user'].includes(targetType)) {
+      return { success: false, message: 'Tipo de denúncia inválido.' };
+    }
+    if (!cleanReason || cleanReason.length < 3) {
+      return { success: false, message: 'Descreva brevemente o motivo da denúncia.' };
+    }
+    try {
+      await this.db.run(
+        'INSERT INTO content_reports (reporter_id, target_type, target_id, reason, status, created_at) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)',
+        [reporterId, targetType, targetId, cleanReason.slice(0, 500), 'pending']
+      );
+      return { success: true };
+    } catch (error) {
+      console.error('Erro ao registrar denúncia:', error);
+      return { success: false, message: 'Falha ao registrar denúncia.' };
     }
   }
 }

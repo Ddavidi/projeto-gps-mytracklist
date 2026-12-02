@@ -205,13 +205,23 @@ export function createSocialRouter(socialController: SocialController): Router {
    */
   router.get('/feed', requireAuth, async (req: Request, res: Response) => {
     const limit = Math.min(Number(req.query.limit) || 20, 50);
-    const offset = Number(req.query.offset) || 0;
-    const result = await socialController.getFeed(req.user!.userId, limit, offset);
+    const offset = Math.max(Number(req.query.offset) || 0, 0);
+    const scope = req.query.scope === 'community' ? 'community' : 'following';
+    const rawType = String(req.query.type || 'all');
+    const itemType = VALID_ITEM_TYPES.includes(rawType as ItemType) ? (rawType as ItemType) : 'all';
+    const result = await socialController.getFeed(req.user!.userId, limit, offset, scope, itemType);
     if (result.success) {
       res.json({ feed: result.feed, hasMore: result.hasMore });
     } else {
       res.status(500).json({ error: result.message });
     }
+  });
+
+  router.get('/recommendations', requireAuth, async (req: Request, res: Response) => {
+    const limit = Math.min(Number(req.query.limit) || 8, 20);
+    const result = await socialController.getRecommendations(req.user!.userId, limit);
+    if (result.success) res.json({ recommendations: result.recommendations, source: result.source });
+    else res.status(500).json({ error: result.message });
   });
 
   // =====================
@@ -288,6 +298,50 @@ export function createSocialRouter(socialController: SocialController): Router {
     }
     const result = await socialController.removeCloseFriend(req.user!.userId, friendId);
     if (result.success) res.json({ success: true });
+    else res.status(400).json({ error: result.message });
+  });
+
+  // =====================
+  // Bloqueio e Denúncias
+  // =====================
+
+  router.get('/blocked', requireAuth, async (req: Request, res: Response) => {
+    const result = await socialController.getBlockedUsers(req.user!.userId);
+    if (result.success) res.json({ blockedUsers: result.blockedUsers });
+    else res.status(500).json({ error: result.message });
+  });
+
+  router.post('/block/:targetUserId', requireAuth, async (req: Request, res: Response) => {
+    const targetId = Number(req.params.targetUserId);
+    if (isNaN(targetId)) {
+      res.status(400).json({ error: 'ID inválido.' });
+      return;
+    }
+    const result = await socialController.blockUser(req.user!.userId, targetId);
+    if (result.success) res.status(201).json({ success: true, message: 'Usuário bloqueado.' });
+    else res.status(400).json({ error: result.message });
+  });
+
+  router.delete('/block/:targetUserId', requireAuth, async (req: Request, res: Response) => {
+    const targetId = Number(req.params.targetUserId);
+    if (isNaN(targetId)) {
+      res.status(400).json({ error: 'ID inválido.' });
+      return;
+    }
+    const result = await socialController.unblockUser(req.user!.userId, targetId);
+    if (result.success) res.json({ success: true, message: 'Usuário desbloqueado.' });
+    else res.status(400).json({ error: result.message });
+  });
+
+  router.post('/report', requireAuth, async (req: Request, res: Response) => {
+    const { targetType, targetId, reason } = req.body;
+    const idNum = Number(targetId);
+    if (!targetType || isNaN(idNum)) {
+      res.status(400).json({ error: 'Dados da denúncia inválidos.' });
+      return;
+    }
+    const result = await socialController.reportContent(req.user!.userId, String(targetType), idNum, String(reason || ''));
+    if (result.success) res.status(201).json({ success: true, message: 'Denúncia enviada para análise.' });
     else res.status(400).json({ error: result.message });
   });
 

@@ -111,8 +111,33 @@ export const getReviewLikes = async (reviewId) => {
  * @param {number} limit - Número de itens por página (máx. 50)
  * @param {number} offset - Posição de início
  */
-export const getSocialFeed = async (limit = 20, offset = 0) => {
-  const response = await api.get('/social/feed', { params: { limit, offset } });
+export const getSocialFeed = async (limit = 20, offset = 0, scope = 'following', type = 'all') => {
+  const response = await api.get('/social/feed', { params: { limit, offset, scope, type } });
+  return response.data;
+};
+
+export const getRecommendations = async (limit = 8) => {
+  const response = await api.get('/social/recommendations', { params: { limit } });
+  return response.data;
+};
+
+export const blockUser = async (targetUserId) => {
+  const response = await api.post(`/social/block/${targetUserId}`);
+  return response.data;
+};
+
+export const unblockUser = async (targetUserId) => {
+  const response = await api.delete(`/social/block/${targetUserId}`);
+  return response.data;
+};
+
+export const getBlockedUsers = async () => {
+  const response = await api.get('/social/blocked');
+  return response.data.blockedUsers || [];
+};
+
+export const reportContent = async ({ targetType, targetId, reason }) => {
+  const response = await api.post('/social/report', { targetType, targetId, reason });
   return response.data;
 };
 

@@ -26,6 +26,10 @@ import {
   ToggleButtonGroup,
   ToggleButton,
   Collapse,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
   alpha,
 } from '@mui/material';
 import PaletteIcon from '@mui/icons-material/Palette';
@@ -40,18 +44,19 @@ import SearchIcon from '@mui/icons-material/Search';
 import LinkIcon from '@mui/icons-material/Link';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CheckIcon from '@mui/icons-material/Check';
-import { useLocation, Link } from 'react-router-dom';
+import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../context/AuthContext';
 import { useThemeMode } from '../context/ThemeContext';
 import api from '../services/api';
-import { getCloseFriends, addCloseFriend, removeCloseFriend, getFollowing } from '../services/social';
+import { getCloseFriends, addCloseFriend, removeCloseFriend, getFollowing, getBlockedUsers, unblockUser } from '../services/social';
 import { updateListenLaterVisibility } from '../services/listenLater';
 import BirthDateField from '../components/BirthDateField';
 import { MUSIC_GENRES } from '../constants/genres';
 
 function SettingsPage() {
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, logout } = useAuth();
+  const navigate = useNavigate();
   const { paletteId, selectPalette, palettes, customPalette, updateCustomPalette, resetCustomPalette } = useThemeMode();
   const [customEditorOpen, setCustomEditorOpen] = useState(false);
   const [hexDrafts, setHexDrafts] = useState({});
@@ -69,6 +74,11 @@ function SettingsPage() {
   const [listenLaterVisibility, setListenLaterVisibility] = useState('public');
   const [resetEmail, setResetEmail] = useState('');
   const [resetEmailSent, setResetEmailSent] = useState(false);
+  const [blockedUsers, setBlockedUsers] = useState([]);
+  const [exportingData, setExportingData] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [privacySaving, setPrivacySaving] = useState(false);
@@ -124,6 +134,9 @@ function SettingsPage() {
 
   useEffect(() => {
     const uid = user?.id || user?.userId;
+    if (tabIndex === 2 && uid) {
+      getBlockedUsers().then(setBlockedUsers).catch(() => {});
+    }
     if (tabIndex === 3 && uid) {
       setCfLoading(true);
       Promise.all([
@@ -263,6 +276,53 @@ function SettingsPage() {
       setError(err.response?.data?.error || 'Erro ao enviar e-mail de redefinição de senha.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleUnblockUser = async (targetId) => {
+    try {
+      await unblockUser(targetId);
+      setBlockedUsers((prev) => prev.filter((u) => u.id !== targetId));
+      setMessage('Usuário desbloqueado.');
+    } catch {
+      setError('Falha ao desbloquear usuário.');
+    }
+  };
+
+  const handleExportData = async () => {
+    setExportingData(true);
+    setError(null);
+    try {
+      const res = await api.get('/users/me/export');
+      const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `mytracklist-${user?.username || 'dados'}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setMessage('Download dos seus dados iniciado!');
+    } catch {
+      setError('Falha ao exportar seus dados.');
+    } finally {
+      setExportingData(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setDeletingAccount(true);
+    setError(null);
+    try {
+      await api.delete('/users/me', { data: { confirmation: deleteConfirmText.trim().toUpperCase() } });
+      setDeleteDialogOpen(false);
+      await logout();
+      navigate('/login', { replace: true });
+    } catch (err) {
+      setError(err.response?.data?.error || 'Falha ao excluir conta.');
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -885,6 +945,48 @@ function SettingsPage() {
                   Gerenciar Close Friends
                 </Button>
               </Paper>
+
+              {/* Card 4: Usuários Bloqueados */}
+              <Paper
+                elevation={0}
+                sx={{
+                  p: 2.5,
+                  borderRadius: 3,
+                  bgcolor: (theme) => alpha(theme.palette.text.primary, 0.03),
+                  border: '1px solid',
+                  borderColor: 'divider',
+                }}
+              >
+                <Typography variant="subtitle1" fontWeight={700} gutterBottom>
+                  Usuários bloqueados ({blockedUsers.length})
+                </Typography>
+                {blockedUsers.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary">
+                    Você não bloqueou ninguém.
+                  </Typography>
+                ) : (
+                  <List disablePadding>
+                    {blockedUsers.map((bu) => (
+                      <ListItem
+                        key={bu.id}
+                        disableGutters
+                        secondaryAction={
+                          <Button size="small" variant="outlined" onClick={() => handleUnblockUser(bu.id)} sx={{ textTransform: 'none' }}>
+                            Desbloquear
+                          </Button>
+                        }
+                      >
+                        <ListItemAvatar>
+                          <Avatar src={bu.avatar_url} alt={bu.username}>
+                            {bu.username?.charAt(0).toUpperCase()}
+                          </Avatar>
+                        </ListItemAvatar>
+                        <ListItemText primary={`@${bu.username}`} secondary={bu.name || ''} />
+                      </ListItem>
+                    ))}
+                  </List>
+                )}
+              </Paper>
             </Box>
           )}
 
@@ -1177,6 +1279,95 @@ function SettingsPage() {
                   )}
                 </Button>
               </Box>
+
+              <Divider sx={{ my: 4 }} />
+
+              {/* Portabilidade e documentos legais */}
+              <Typography variant="h6" mb={0.75}>Seus Dados e Privacidade</Typography>
+              <Typography variant="body2" color="text.secondary" mb={2}>
+                Baixe uma cópia completa das suas avaliações, favoritos, listas e conexões em JSON ou consulte nossos documentos legais.
+              </Typography>
+              <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', mb: 4 }}>
+                <Button variant="outlined" onClick={handleExportData} disabled={exportingData} sx={{ textTransform: 'none', fontWeight: 700, borderRadius: 2 }}>
+                  {exportingData ? 'Preparando...' : 'Exportar meus dados (JSON)'}
+                </Button>
+                <Button component={Link} to="/privacy" variant="text" sx={{ textTransform: 'none' }}>
+                  Política de Privacidade
+                </Button>
+                <Button component={Link} to="/terms" variant="text" sx={{ textTransform: 'none' }}>
+                  Termos de Uso
+                </Button>
+              </Box>
+
+              <Divider sx={{ my: 3 }} />
+
+              {/* Zona de perigo: excluir conta */}
+              <Paper
+                elevation={0}
+                sx={{
+                  p: 2.5,
+                  borderRadius: 3,
+                  border: '1px solid',
+                  borderColor: 'error.main',
+                  bgcolor: (theme) => alpha(theme.palette.error.main, 0.05),
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 2,
+                }}
+              >
+                <Box sx={{ maxWidth: '50ch' }}>
+                  <Typography variant="subtitle1" fontWeight={800} color="error.main">
+                    Excluir minha conta
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Remove permanentemente sua conta, avaliações, comentários, listas e conexões. Esta ação não pode ser desfeita.
+                  </Typography>
+                </Box>
+                <Button
+                  variant="outlined"
+                  color="error"
+                  onClick={() => {
+                    setDeleteConfirmText('');
+                    setDeleteDialogOpen(true);
+                  }}
+                  sx={{ textTransform: 'none', fontWeight: 700, borderRadius: 2 }}
+                >
+                  Excluir conta
+                </Button>
+              </Paper>
+
+              <Dialog open={deleteDialogOpen} onClose={() => !deletingAccount && setDeleteDialogOpen(false)} maxWidth="xs" fullWidth>
+                <DialogTitle sx={{ fontWeight: 800, color: 'error.main' }}>
+                  Confirmar exclusão da conta
+                </DialogTitle>
+                <DialogContent>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                    Todos os seus dados, avaliações e listas serão apagados permanentemente. Para confirmar, digite <strong>EXCLUIR</strong> abaixo:
+                  </Typography>
+                  <TextField
+                    fullWidth
+                    size="small"
+                    placeholder="Digite EXCLUIR"
+                    value={deleteConfirmText}
+                    onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  />
+                </DialogContent>
+                <DialogActions sx={{ px: 3, pb: 2.5 }}>
+                  <Button onClick={() => setDeleteDialogOpen(false)} disabled={deletingAccount}>
+                    Cancelar
+                  </Button>
+                  <Button
+                    variant="contained"
+                    color="error"
+                    onClick={handleDeleteAccount}
+                    disabled={deletingAccount || deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR'}
+                  >
+                    {deletingAccount ? 'Excluindo...' : 'Excluir permanentemente'}
+                  </Button>
+                </DialogActions>
+              </Dialog>
             </Box>
           )}
 

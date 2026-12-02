@@ -5,6 +5,8 @@ import HomePage from './pages/HomePage';
 import Navbar from './components/Navbar';
 import MobileBottomNav from './components/MobileBottomNav';
 import NativeAppBridge from './components/NativeAppBridge';
+import OfflineBanner from './components/OfflineBanner';
+import ErrorBoundary from './components/ErrorBoundary';
 import { useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
@@ -27,6 +29,8 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const ExplorePage = lazy(() => import('./pages/ExplorePage'));
 const ListDetailsPage = lazy(() => import('./pages/ListDetailsPage'));
 const PublicReviewPage = lazy(() => import('./pages/PublicReviewPage'));
+const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage'));
+const TermsPage = lazy(() => import('./pages/TermsPage'));
 
 function RouteLoader() {
   return (
@@ -73,9 +77,11 @@ function App() {
   }
 
   return (
+    <ErrorBoundary>
     <PlayerProvider>
       <NativeAppBridge />
       <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
+        <OfflineBanner />
         <Navbar
           externalSearchOpen={mobileSearchOpen}
           onExternalSearchClose={() => setMobileSearchOpen(false)}
@@ -87,6 +93,8 @@ function App() {
               <Route path="/explore" element={<ExplorePage />} />
               <Route path="/lists/:id" element={<ListDetailsPage />} />
               <Route path="/review/:id" element={<PublicReviewPage />} />
+              <Route path="/privacy" element={<PrivacyPolicyPage />} />
+              <Route path="/terms" element={<TermsPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<LoginPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -108,6 +116,7 @@ function App() {
         <MobileBottomNav onOpenSearch={() => setMobileSearchOpen(true)} />
       </Box>
     </PlayerProvider>
+    </ErrorBoundary>
   );
 }
 

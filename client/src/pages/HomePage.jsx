@@ -27,6 +27,7 @@ import api from '../services/api';
 import RetentionWidget from '../components/RetentionWidget';
 import FollowSuggestions from '../components/FollowSuggestions';
 import SpotifyRateSuggestions from '../components/SpotifyRateSuggestions';
+import ForYouRecommendations from '../components/ForYouRecommendations';
 import PullToRefresh from '../components/PullToRefresh';
 
 function HomePage() {
@@ -477,6 +478,9 @@ function HomePage() {
 
       {/* O que você ouviu no Spotify e ainda não avaliou */}
       <SpotifyRateSuggestions />
+
+      {/* Recomendações personalizadas */}
+      <ForYouRecommendations />
 
       {/* Vitrine horizontal de lançamentos */}
       <TrendingGrid limit={8} />

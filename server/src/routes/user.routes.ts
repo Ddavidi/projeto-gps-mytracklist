@@ -124,5 +124,30 @@ export function createUserRouter(userController: UserController): Router {
     else res.status(400).json({ error: result.message });
   });
 
+  /**
+   * GET /users/me/export
+   * Exporta todos os dados do utilizador em JSON (portabilidade / backup).
+   */
+  router.get('/me/export', async (req: Request, res: Response) => {
+    const result = await userController.exportUserData(req.user!.userId);
+    if (result.success) res.json(result.exportData);
+    else res.status(500).json({ error: result.message });
+  });
+
+  /**
+   * DELETE /users/me
+   * Exclui permanentemente a conta do utilizador autenticado.
+   */
+  router.delete('/me', async (req: Request, res: Response) => {
+    const confirmation = String(req.body?.confirmation || '').trim().toUpperCase();
+    if (confirmation !== 'EXCLUIR') {
+      res.status(400).json({ error: 'Digite EXCLUIR para confirmar a exclusão permanente da conta.' });
+      return;
+    }
+    const result = await userController.deleteAccount(req.user!.userId);
+    if (result.success) res.json({ message: 'Conta excluída permanentemente.' });
+    else res.status(400).json({ error: result.message });
+  });
+
   return router;
 }

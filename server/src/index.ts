@@ -22,6 +22,7 @@ import { createPushRouter } from './routes/push.routes';
 import { RetentionController } from './controllers/RetentionController';
 import { createAdminRouter } from './routes/admin.routes';
 import { AdminController } from './controllers/AdminController';
+import { captureServerException } from './utils/sentry';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -160,8 +161,9 @@ async function startServer() {
     setInterval(sweep, 6 * 60 * 60 * 1000).unref();
 
     // Error handler global para evitar queda do processo sem headers CORS
-    app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
       console.error('Erro não tratado na rota:', err);
+      captureServerException(err, { path: req.path, method: req.method });
       if (!res.headersSent) {
         res.status(err?.status || 500).json({ error: err?.message || 'Erro interno do servidor.' });
       }

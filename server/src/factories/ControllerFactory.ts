@@ -415,6 +415,31 @@ export class ControllerFactory {
         )
       `);
 
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS user_blocks (
+          id SERIAL PRIMARY KEY,
+          blocker_id INTEGER NOT NULL,
+          blocked_id INTEGER NOT NULL,
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          FOREIGN KEY (blocker_id) REFERENCES users (id) ON DELETE CASCADE,
+          FOREIGN KEY (blocked_id) REFERENCES users (id) ON DELETE CASCADE,
+          UNIQUE (blocker_id, blocked_id)
+        )
+      `);
+
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS content_reports (
+          id SERIAL PRIMARY KEY,
+          reporter_id INTEGER NOT NULL,
+          target_type TEXT NOT NULL,
+          target_id INTEGER NOT NULL,
+          reason TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          FOREIGN KEY (reporter_id) REFERENCES users (id) ON DELETE CASCADE
+        )
+      `);
+
       // PostgreSQL schema — listas colaborativas (colaboradores + votos do grupo)
       await database.exec(`
         CREATE TABLE IF NOT EXISTS custom_list_collaborators (
@@ -762,6 +787,31 @@ export class ControllerFactory {
           FOREIGN KEY (requester_id) REFERENCES users (id) ON DELETE CASCADE,
           FOREIGN KEY (target_id) REFERENCES users (id) ON DELETE CASCADE,
           UNIQUE (requester_id, target_id)
+        );
+      `);
+
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS user_blocks (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          blocker_id INTEGER NOT NULL,
+          blocked_id INTEGER NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (blocker_id) REFERENCES users (id) ON DELETE CASCADE,
+          FOREIGN KEY (blocked_id) REFERENCES users (id) ON DELETE CASCADE,
+          UNIQUE (blocker_id, blocked_id)
+        );
+      `);
+
+      await database.exec(`
+        CREATE TABLE IF NOT EXISTS content_reports (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          reporter_id INTEGER NOT NULL,
+          target_type TEXT NOT NULL,
+          target_id INTEGER NOT NULL,
+          reason TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (reporter_id) REFERENCES users (id) ON DELETE CASCADE
         );
       `);
     }

@@ -22,7 +22,8 @@ export function createSpotifyRouter(spotifyService: SpotifyService, userControll
    */
   router.get('/trending', async (req: Request, res: Response) => {
     try {
-      const trending = await spotifyService.getTrending();
+      const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+      const trending = await spotifyService.getTrending(forceRefresh);
       res.json(trending);
     } catch (err) {
       console.error('Erro ao obter trending:', err);
@@ -34,9 +35,10 @@ export function createSpotifyRouter(spotifyService: SpotifyService, userControll
    * GET /spotify/explore
    * Retorna rankings e novidades do Spotify (Novidades, Top Global, Top Brasil e Clássicos da História).
    */
-  router.get('/explore', async (_req: Request, res: Response) => {
+  router.get('/explore', async (req: Request, res: Response) => {
     try {
-      const explore = await spotifyService.getExploreCharts();
+      const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+      const explore = await spotifyService.getExploreCharts(forceRefresh);
       res.json(explore);
     } catch (err) {
       console.error('Erro ao obter rankings do Spotify:', err);

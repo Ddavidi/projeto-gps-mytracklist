@@ -1014,41 +1014,100 @@ export class SpotifyService {
    * Obtém os "Em Alta" (Trending).
    * Neste caso, estamos usando os "New Releases" (lançamentos) do Brasil.
    */
-  public async getTrending() {
-    const accessToken = await this.getAccessToken();
+  private trendingCache: { data: { albums: any[] }; expiresAt: number } | null = null;
 
-    const response = await fetch(`https://api.spotify.com/v1/browse/new-releases?limit=12&country=BR`, {
-      headers: { 'Authorization': `Bearer ${accessToken}` }
-    });
-
-    if (!response.ok) {
-      console.error('Falha ao obter lançamentos (trending):', await response.text());
-      return { albums: [] };
+  /**
+   * Obtém os lançamentos realmente recentes ("Novidades"):
+   * - Usa busca ao vivo `tag:new` (últimas 2 semanas no Spotify) nos mercados BR e US
+   * - Complementa com lançamentos do ano atual se necessário
+   * - Remove itens antigos, deduplica por álbum e ordena do lançamento mais novo para o mais antigo.
+   */
+  public async getTrending(forceRefresh: boolean = false) {
+    if (!forceRefresh && this.trendingCache && this.trendingCache.expiresAt > Date.now()) {
+      return this.trendingCache.data;
     }
 
-    const data = await response.json();
-    const albums = (data.albums?.items || []).map((album: any) => ({
+    const accessToken = await this.getAccessToken();
+    const now = new Date();
+    const currentYear = now.getFullYear();
+
+    const searchAlbums = async (q: string, market: string, limit: number = 30) => {
+      try {
+        const params = new URLSearchParams({ q, type: 'album', market, limit: String(limit) });
+        const res = await fetch(`https://api.spotify.com/v1/search?${params.toString()}`, {
+          headers: { 'Authorization': `Bearer ${accessToken}` },
+        });
+        if (!res.ok) return [];
+        const json = await res.json();
+        return json.albums?.items || [];
+      } catch {
+        return [];
+      }
+    };
+
+    const [brNew, usNew, brYear] = await Promise.all([
+      searchAlbums('tag:new', 'BR', 30),
+      searchAlbums('tag:new', 'US', 30),
+      searchAlbums(`year:${currentYear}`, 'BR', 25),
+    ]);
+
+    const parseDateScore = (raw?: string): number => {
+      if (!raw) return 0;
+      const parts = raw.split('-');
+      const y = Number(parts[0]) || 0;
+      const m = Number(parts[1]) || 1;
+      const d = Number(parts[2]) || 1;
+      return Date.UTC(y, m - 1, d);
+    };
+
+    const maxAgeMs = 120 * 24 * 60 * 60 * 1000; // últimos 120 dias
+    const cutoff = now.getTime() - maxAgeMs;
+    const futureCap = now.getTime() + 7 * 24 * 60 * 60 * 1000;
+
+    const mapAlbum = (album: any) => ({
       id: album.id,
       name: album.name,
       artist: album.artists?.map((a: any) => a.name).join(', ') || '',
       imageUrl: album.images?.[0]?.url || '',
-      releaseDate: album.release_date ? album.release_date.substring(0, 4) : '',
+      releaseDate: album.release_date || '',
       albumType: album.album_type,
-    }));
+      _ts: parseDateScore(album.release_date),
+    });
 
-    return { albums };
+    const seen = new Set<string>();
+    const deduped = [...brNew, ...usNew, ...brYear]
+      .filter((a: any) => a && a.id && a.name && a.images?.[0]?.url)
+      .map(mapAlbum)
+      .filter((a) => {
+        if (seen.has(a.id)) return false;
+        seen.add(a.id);
+        return true;
+      })
+      .sort((a, b) => b._ts - a._ts);
+
+    const recentOnly = deduped.filter((a) => a._ts >= cutoff && a._ts <= futureCap);
+    const chosen = (recentOnly.length >= 8 ? recentOnly : deduped)
+      .slice(0, 16)
+      .map(({ _ts, ...rest }) => rest);
+
+    const payload = { albums: chosen };
+    this.trendingCache = {
+      data: payload,
+      expiresAt: Date.now() + 10 * 60 * 1000, // 10 min
+    };
+    return payload;
   }
 
   /**
    * Obtém os rankings e novidades do Spotify para a página Explorar:
-   * - newReleases (Novidades / Lançamentos)
+   * - newReleases (Novidades / Lançamentos reais recentes)
    * - topGlobal (Top Global / Mais escutadas da semana no mundo)
    * - topBrazil (Top Brasil / Mais escutadas da semana no Brasil)
    * - allTimeClassics (Mais escutadas da história)
    * Cache de 15 minutos em memória para performance e proteção de quota.
    */
-  public async getExploreCharts() {
-    if (this.exploreCache && this.exploreCache.expiresAt > Date.now()) {
+  public async getExploreCharts(forceRefresh: boolean = false) {
+    if (!forceRefresh && this.exploreCache && this.exploreCache.expiresAt > Date.now()) {
       return this.exploreCache.data;
     }
 
@@ -1112,8 +1171,8 @@ export class SpotifyService {
         .slice(0, max);
     };
 
-    // 1. Novidades (New Releases)
-    const trendingRes = await this.getTrending().catch(() => ({ albums: [] }));
+    // 1. Novidades (New Releases realmente recentes)
+    const trendingRes = await this.getTrending(forceRefresh).catch(() => ({ albums: [] }));
 
     // 2. Top Global (tenta playlist oficial Top 50 Global -> fallback hits atuais globais ordenados por popularidade)
     let topGlobal = await tryPlaylistTracks('37i9dQZEVXbMDoHDwVN2tF', 15);

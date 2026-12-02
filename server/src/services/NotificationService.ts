@@ -19,7 +19,8 @@ export type NotificationType =
   | 'comment'
   | 'friend_reviewed_saved'
   | 'listen_later_reminder'
-  | 'list_invite';
+  | 'list_invite'
+  | 'mention';
 
 export interface NewNotification {
   userId: number;
@@ -237,6 +238,12 @@ export function describeNotification(type: string, actorName: string, data: any 
         body: `${who} te convidou para montar a lista "${data.list_title || ''}".`,
         url: referenceId ? `/lists/${referenceId}` : '/',
       };
+    case 'mention':
+      return {
+        title: 'Você foi mencionado',
+        body: `${who} mencionou você em um comentário.`,
+        url: referenceId ? `/review/${referenceId}` : '/profile',
+      };
     case 'listen_later_reminder':
       return {
         title: 'Seu Ouvir Depois está esperando',
@@ -358,4 +365,44 @@ export async function saveNativePushToken(db: IDatabase, userId: number, token: 
 export async function removeNativePushToken(db: IDatabase, userId: number, token: string) {
   await db.run('DELETE FROM native_push_tokens WHERE user_id = ? AND token = ?', [userId, String(token || '').trim()]);
   return { success: true };
+}
+
+/**
+ * Extrai menções `@username` de um texto e notifica os usuários citados (respeitando bloqueios).
+ */
+export async function notifyMentions(
+  db: IDatabase,
+  text: string,
+  actorId: number,
+  referenceId: number,
+  excludeUserIds: number[] = []
+): Promise<void> {
+  if (!text) return;
+  const matches = [...text.matchAll(/(?:^|\s)@([a-zA-Z0-9_]{3,30})/g)]
+    .map((m) => (m[1] || '').toLowerCase())
+    .filter(Boolean);
+  const uniqueNames = [...new Set(matches)].slice(0, 5);
+  if (uniqueNames.length === 0) return;
+
+  const excluded = new Set<number>([actorId, ...excludeUserIds]);
+  for (const uname of uniqueNames) {
+    try {
+      const target = await db.get('SELECT id FROM users WHERE LOWER(username) = LOWER(?)', [uname]);
+      if (!target || excluded.has(target.id)) continue;
+      const blocked = await db.get(
+        'SELECT id FROM user_blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)',
+        [target.id, actorId, actorId, target.id]
+      );
+      if (blocked) continue;
+      excluded.add(target.id);
+      await createNotification(db, {
+        userId: target.id,
+        actorId,
+        type: 'mention',
+        referenceId,
+      });
+    } catch {
+      // nunca trava o fluxo principal
+    }
+  }
 }

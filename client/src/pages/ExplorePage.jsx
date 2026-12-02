@@ -180,7 +180,7 @@ export default function ExplorePage() {
     const [chartsData, listsData, spotifyData] = await Promise.all([
       getCommunityCharts({ type: itemType, period, sort, limit: 16 }).catch(() => null),
       getPublicLists(6).catch(() => null),
-      getExploreCharts().catch(() => null),
+      getExploreCharts(true).catch(() => null),
     ]);
     if (chartsData) setCharts(chartsData);
     if (listsData) setPublicLists(listsData);
