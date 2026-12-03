@@ -65,8 +65,7 @@ function notificationLink(n) {
   if (n.type === 'follow_request') return '/profile?tab=social';
   if (n.type === 'listen_later_reminder') return '/profile?tab=listen-later';
   if (n.type === 'list_invite' && n.reference_id) return `/lists/${n.reference_id}`;
-  if ((n.type === 'club_invite' || n.type === 'club_new_week' || n.type === 'club_pick_reminder') && n.reference_id) return `/clubs/${n.reference_id}`;
-  if (n.type === 'secret_santa_update' && n.reference_id) return `/clubs/${n.reference_id}?tab=secret-santa`;
+  if ((n.type === 'club_invite' || n.type === 'club_new_week' || n.type === 'club_pick_reminder' || n.type === 'secret_santa_update') && n.reference_id) return `/clubs/${n.reference_id}`;
   if (n.type === 'mention' && n.reference_id) return `/review/${n.reference_id}`;
   if (n.type === 'friend_reviewed_saved' && n.data?.item_id) return `${ITEM_PATH[n.data.item_type] || '/album/'}${n.data.item_id}`;
   return `/user/${n.actor_username}`;

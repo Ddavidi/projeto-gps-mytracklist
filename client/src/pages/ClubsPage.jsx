@@ -24,6 +24,7 @@ import KeyRoundedIcon from '@mui/icons-material/KeyRounded';
 import ShuffleRoundedIcon from '@mui/icons-material/ShuffleRounded';
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import CardGiftcardRoundedIcon from '@mui/icons-material/CardGiftcardRounded';
 import AlbumIcon from '@mui/icons-material/Album';
 import { getMyClubs, createClub, joinClubByCode } from '../services/clubs';
 
@@ -48,6 +49,13 @@ const CLUB_MODES = [
     short: 'Aleatório',
     icon: ShuffleRoundedIcon,
     desc: 'Toda semana o clube sorteia literalmente qualquer álbum aleatório do Spotify (inédito no grupo) para todos ouvirem e avaliarem juntos.',
+  },
+  {
+    id: 'secret_santa',
+    title: 'Amigo Oculto da Música',
+    short: 'Amigo Oculto',
+    icon: CardGiftcardRoundedIcon,
+    desc: 'Cada pessoa tira um amigo secreto, presenteia um álbum que ele ainda não avaliou, ouve no escuro (com opção de chutar quem deu) e revela tudo no prazo!',
   },
 ];
 
@@ -130,7 +138,7 @@ export default function ClubsPage() {
             </Typography>
           </Box>
           <Typography variant="body2" color="text.secondary">
-            Ouça um álbum por semana com seus amigos e compare as notas de todo mundo lado a lado.
+            Ouça um álbum por semana com seus amigos ou faça um Amigo Oculto Musical para trocar discos surpresa.
           </Typography>
         </Box>
 
@@ -157,7 +165,7 @@ export default function ClubsPage() {
             Você ainda não participa de nenhum clube
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ maxWidth: '48ch', mx: 'auto', mb: 3 }}>
-            Crie um Clube do Álbum com seus amigos no modo Rodízio, Sorteio Secreto ou Álbum Aleatório — ou entre usando o código de convite de alguém.
+            Crie um Clube do Álbum com seus amigos no modo Rodízio, Sorteio Secreto, Álbum Aleatório ou Amigo Oculto — ou entre usando o código de convite de alguém.
           </Typography>
           <Box sx={{ display: 'flex', justifyContent: 'center', gap: 1.5, flexWrap: 'wrap' }}>
             <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setCreateOpen(true)}>
@@ -190,7 +198,13 @@ export default function ClubsPage() {
                 }}
               >
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: 1.5 }}>
-                  <Chip size="small" label={MODE_LABELS[club.mode] || club.mode} color="primary" variant="outlined" sx={{ fontWeight: 700 }} />
+                  <Chip
+                    size="small"
+                    label={MODE_LABELS[club.mode] || club.mode}
+                    color={club.mode === 'secret_santa' ? 'secondary' : 'primary'}
+                    variant="outlined"
+                    sx={{ fontWeight: 700 }}
+                  />
                   <Typography variant="caption" color="text.secondary" className="mtl-mono">
                     {club.members_count} {Number(club.members_count) === 1 ? 'membro' : 'membros'}
                   </Typography>
@@ -206,17 +220,41 @@ export default function ClubsPage() {
                 )}
 
                 <Box sx={{ mt: 'auto', pt: 2, borderTop: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                  <Avatar variant="rounded" src={club.current_album_image} sx={{ width: 42, height: 42, bgcolor: 'action.hover' }}>
-                    <AlbumIcon fontSize="small" />
-                  </Avatar>
-                  <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      {club.current_week ? `Semana #${club.current_week}` : 'Nenhuma semana iniciada'}
-                    </Typography>
-                    <Typography variant="body2" fontWeight={700} noWrap>
-                      {club.current_album_name || 'Clique para iniciar'}
-                    </Typography>
-                  </Box>
+                  {club.mode === 'secret_santa' ? (
+                    <>
+                      <Avatar variant="rounded" sx={{ width: 42, height: 42, bgcolor: (t) => alpha(t.palette.secondary.main, 0.14), color: 'secondary.main' }}>
+                        <CardGiftcardRoundedIcon fontSize="small" />
+                      </Avatar>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          {club.secret_santa_status === 'picking'
+                            ? 'Escolhendo presentes'
+                            : club.secret_santa_status === 'listening'
+                              ? 'Ouvindo e avaliando'
+                              : club.secret_santa_status === 'revealed'
+                                ? 'Revelado!'
+                                : 'Pronto para sortear'}
+                        </Typography>
+                        <Typography variant="body2" fontWeight={700} noWrap>
+                          {club.secret_santa_title || 'Abrir Amigo Oculto'}
+                        </Typography>
+                      </Box>
+                    </>
+                  ) : (
+                    <>
+                      <Avatar variant="rounded" src={club.current_album_image} sx={{ width: 42, height: 42, bgcolor: 'action.hover' }}>
+                        <AlbumIcon fontSize="small" />
+                      </Avatar>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          {club.current_week ? `Semana #${club.current_week}` : 'Nenhuma semana iniciada'}
+                        </Typography>
+                        <Typography variant="body2" fontWeight={700} noWrap>
+                          {club.current_album_name || 'Clique para iniciar'}
+                        </Typography>
+                      </Box>
+                    </>
+                  )}
                 </Box>
               </Paper>
             </Grid>
@@ -251,7 +289,7 @@ export default function ClubsPage() {
             />
 
             <Typography variant="subtitle2" fontWeight={800} sx={{ mt: 2.5, mb: 1.25 }}>
-              Como o álbum da semana será escolhido?
+              Qual tipo de clube você quer criar?
             </Typography>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
               {CLUB_MODES.map((m) => {

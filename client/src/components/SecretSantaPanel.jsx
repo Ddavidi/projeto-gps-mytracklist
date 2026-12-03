@@ -33,9 +33,11 @@ import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import EmojiEventsOutlinedIcon from '@mui/icons-material/EmojiEventsOutlined';
 import AlbumIcon from '@mui/icons-material/Album';
 import HelpOutlineRoundedIcon from '@mui/icons-material/HelpOutlineRounded';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import {
   getSecretSanta,
   startSecretSanta,
+  updateSecretSanta,
   pickSecretSantaAlbum,
   submitSecretSantaGuess,
   revealSecretSanta,
@@ -61,6 +63,13 @@ export default function SecretSantaPanel({ clubId, members = [] }) {
   const [durationDays, setDurationDays] = useState(7);
   const [allowGuesses, setAllowGuesses] = useState(true);
   const [starting, setStarting] = useState(false);
+
+  // Modal de editar Amigo Oculto
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editRevealDate, setEditRevealDate] = useState('');
+  const [editAllowGuesses, setEditAllowGuesses] = useState(true);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // Escolha do álbum presente
   const [albumQuery, setAlbumQuery] = useState('');
@@ -202,6 +211,45 @@ export default function SecretSantaPanel({ clubId, members = [] }) {
     }
   };
 
+  const handleOpenEdit = () => {
+    if (!santa) return;
+    setEditTitle(santa.title || 'Amigo Oculto Musical');
+    const d = new Date(santa.reveal_at || Date.now());
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    setEditRevealDate(`${yyyy}-${mm}-${dd}`);
+    setEditAllowGuesses(Boolean(santa.allow_guesses));
+    setEditOpen(true);
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    setSavingEdit(true);
+    setError('');
+    setInfo('');
+    try {
+      let revealAt;
+      if (editRevealDate) {
+        const parsed = new Date(`${editRevealDate}T23:59:59`);
+        if (!isNaN(parsed.getTime())) revealAt = parsed.getTime();
+      }
+      await updateSecretSanta(clubId, {
+        title: editTitle,
+        revealAt,
+        allowGuesses: editAllowGuesses,
+      });
+      hapticSuccess();
+      setEditOpen(false);
+      setInfo('Configurações do Amigo Oculto atualizadas!');
+      await loadSanta();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Não foi possível editar o Amigo Oculto.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   const handleReveal = async () => {
     if (!window.confirm('Deseja revelar agora quem recomendou cada álbum e todas as notas?')) return;
     setRevealing(true);
@@ -278,6 +326,17 @@ export default function SecretSantaPanel({ clubId, members = [] }) {
               </Box>
 
               <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                {santa.is_owner && santa.status !== 'revealed' && (
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<EditOutlinedIcon fontSize="small" />}
+                    onClick={handleOpenEdit}
+                    sx={{ borderRadius: 2.5, fontWeight: 700, textTransform: 'none' }}
+                  >
+                    Editar Amigo Oculto
+                  </Button>
+                )}
                 {santa.status === 'listening' && (santa.is_owner || Date.now() >= santa.reveal_at) && (
                   <Button
                     variant="contained"
@@ -714,6 +773,49 @@ export default function SecretSantaPanel({ clubId, members = [] }) {
             <Button onClick={() => setStartOpen(false)} disabled={starting}>Cancelar</Button>
             <Button type="submit" variant="contained" disabled={starting}>
               {starting ? 'Sorteando...' : 'Sortear agora'}
+            </Button>
+          </DialogActions>
+        </Box>
+      </Dialog>
+
+      {/* Dialog: Editar Amigo Oculto */}
+      <Dialog open={editOpen} onClose={() => !savingEdit && setEditOpen(false)} maxWidth="xs" fullWidth>
+        <Box component="form" onSubmit={handleSaveEdit}>
+          <DialogTitle sx={{ fontWeight: 800 }}>Editar Amigo Oculto</DialogTitle>
+          <DialogContent>
+            <TextField
+              fullWidth
+              required
+              label="Nome da edição"
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              margin="normal"
+            />
+            <TextField
+              fullWidth
+              type="date"
+              label="Data da revelação"
+              value={editRevealDate}
+              onChange={(e) => setEditRevealDate(e.target.value)}
+              margin="normal"
+              InputLabelProps={{ shrink: true }}
+            />
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={editAllowGuesses}
+                  onChange={(e) => setEditAllowGuesses(e.target.checked)}
+                  color="primary"
+                />
+              }
+              label="Permitir chutar quem escolheu o álbum (após avaliar)"
+              sx={{ mt: 1 }}
+            />
+          </DialogContent>
+          <DialogActions sx={{ px: 3, pb: 2.5 }}>
+            <Button onClick={() => setEditOpen(false)} disabled={savingEdit}>Cancelar</Button>
+            <Button type="submit" variant="contained" disabled={savingEdit || !editTitle.trim()}>
+              {savingEdit ? 'Salvando...' : 'Salvar alterações'}
             </Button>
           </DialogActions>
         </Box>

@@ -2,8 +2,8 @@ import crypto from 'crypto';
 import { IDatabase } from '../interfaces/IDatabase';
 import { createNotification, notifyMentions } from '../services/NotificationService';
 
-export type ClubMode = 'random_album' | 'rotation' | 'secret_draw';
-const VALID_MODES: ClubMode[] = ['random_album', 'rotation', 'secret_draw'];
+export type ClubMode = 'random_album' | 'rotation' | 'secret_draw' | 'secret_santa';
+const VALID_MODES: ClubMode[] = ['random_album', 'rotation', 'secret_draw', 'secret_santa'];
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface AlbumPickInput {
@@ -54,7 +54,9 @@ export class ClubController {
                 (SELECT COUNT(*) FROM album_club_members m2 WHERE m2.club_id = c.id) as members_count,
                 (SELECT r.album_name FROM album_club_rounds r WHERE r.club_id = c.id ORDER BY r.week_number DESC LIMIT 1) as current_album_name,
                 (SELECT r.album_image_url FROM album_club_rounds r WHERE r.club_id = c.id ORDER BY r.week_number DESC LIMIT 1) as current_album_image,
-                (SELECT r.week_number FROM album_club_rounds r WHERE r.club_id = c.id ORDER BY r.week_number DESC LIMIT 1) as current_week
+                (SELECT r.week_number FROM album_club_rounds r WHERE r.club_id = c.id ORDER BY r.week_number DESC LIMIT 1) as current_week,
+                (SELECT s.status FROM club_secret_santas s WHERE s.club_id = c.id ORDER BY s.id DESC LIMIT 1) as secret_santa_status,
+                (SELECT s.title FROM club_secret_santas s WHERE s.club_id = c.id ORDER BY s.id DESC LIMIT 1) as secret_santa_title
          FROM album_clubs c
          JOIN album_club_members m ON m.club_id = c.id
          WHERE m.user_id = ?
@@ -152,6 +154,9 @@ export class ClubController {
     if (club.mode === 'random_album') {
       return { success: false, message: 'Neste modo o álbum é sorteado aleatoriamente, sem escolhas manuais.' };
     }
+    if (club.mode === 'secret_santa') {
+      return { success: false, message: 'Este clube está no modo Amigo Oculto. Escolha seu presente na área do Amigo Oculto.' };
+    }
 
     const albumId = String(pick.albumId || '').trim();
     const albumName = String(pick.albumName || '').trim();
@@ -203,6 +208,9 @@ export class ClubController {
   ) {
     const club = await this.db.get('SELECT * FROM album_clubs WHERE id = ?', [clubId]);
     if (!club) return { success: false, message: 'Clube não encontrado.' };
+    if (club.mode === 'secret_santa') {
+      return { success: false, message: 'Este clube é um Amigo Oculto Musical e não usa rodadas semanais.' };
+    }
 
     const membership = await this.db.get(
       'SELECT role FROM album_club_members WHERE club_id = ? AND user_id = ?',
@@ -748,6 +756,61 @@ export class ClubController {
     }
 
     return { success: true, santaId };
+  }
+
+  /**
+   * Permite ao criador do clube editar título, prazo de revelação e opção de palpites
+   * de um Amigo Oculto em andamento (antes da revelação).
+   */
+  async updateSecretSanta(
+    clubId: number,
+    requesterId: number,
+    updates: { title?: string; revealAt?: number; durationDays?: number; allowGuesses?: boolean }
+  ) {
+    if (!(await this.isOwner(clubId, requesterId))) {
+      return { success: false, status: 403, message: 'Apenas o criador do clube pode editar o Amigo Oculto.' };
+    }
+
+    const santa = await this.db.get(
+      `SELECT * FROM club_secret_santas WHERE club_id = ? ORDER BY id DESC LIMIT 1`,
+      [clubId]
+    );
+    if (!santa) {
+      return { success: false, status: 404, message: 'Nenhum Amigo Oculto encontrado neste clube.' };
+    }
+    if (santa.status === 'revealed') {
+      return { success: false, status: 400, message: 'Não é possível editar um Amigo Oculto que já foi revelado.' };
+    }
+
+    const nextTitle =
+      updates.title !== undefined
+        ? String(updates.title).trim().slice(0, 80) || santa.title
+        : santa.title;
+    const nextAllowGuesses =
+      updates.allowGuesses !== undefined ? Boolean(updates.allowGuesses) : Boolean(santa.allow_guesses);
+
+    let nextRevealAt = Number(santa.reveal_at);
+    if (updates.revealAt !== undefined && Number.isFinite(Number(updates.revealAt)) && Number(updates.revealAt) > 0) {
+      nextRevealAt = Number(updates.revealAt);
+    } else if (updates.durationDays !== undefined && Number.isFinite(Number(updates.durationDays))) {
+      const days = Math.min(60, Math.max(1, Number(updates.durationDays)));
+      nextRevealAt = Date.now() + days * 24 * 60 * 60 * 1000;
+    }
+
+    await this.db.run(
+      'UPDATE club_secret_santas SET title = ?, allow_guesses = ?, reveal_at = ? WHERE id = ?',
+      [nextTitle, nextAllowGuesses, nextRevealAt, santa.id]
+    );
+
+    return {
+      success: true,
+      santa: {
+        id: santa.id,
+        title: nextTitle,
+        allow_guesses: nextAllowGuesses,
+        reveal_at: nextRevealAt,
+      },
+    };
   }
 
   /**

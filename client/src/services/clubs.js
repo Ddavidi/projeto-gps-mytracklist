@@ -75,6 +75,11 @@ export const startSecretSanta = async (clubId, { title, durationDays, allowGuess
   return res.data;
 };
 
+export const updateSecretSanta = async (clubId, payload) => {
+  const res = await api.patch(`/clubs/${clubId}/secret-santa`, payload);
+  return res.data;
+};
+
 export const pickSecretSantaAlbum = async (clubId, payload) => {
   const res = await api.post(`/clubs/${clubId}/secret-santa/pick`, payload);
   return res.data;

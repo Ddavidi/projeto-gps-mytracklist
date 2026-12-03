@@ -184,6 +184,19 @@ export function createClubRouter(clubController: ClubController, spotifyService:
     else res.status((result as any).status || 400).json({ error: (result as any).message });
   });
 
+  router.patch('/:id/secret-santa', async (req: Request, res: Response) => {
+    const clubId = Number(req.params.id);
+    if (isNaN(clubId)) return res.status(400).json({ error: 'ID inválido.' });
+    const result = await clubController.updateSecretSanta(clubId, req.user!.userId, {
+      title: req.body?.title,
+      revealAt: req.body?.revealAt,
+      durationDays: req.body?.durationDays,
+      allowGuesses: req.body?.allowGuesses,
+    });
+    if (result.success) res.json(result);
+    else res.status((result as any).status || 400).json({ error: (result as any).message });
+  });
+
   router.post('/:id/secret-santa/pick', async (req: Request, res: Response) => {
     const clubId = Number(req.params.id);
     if (isNaN(clubId)) return res.status(400).json({ error: 'ID inválido.' });

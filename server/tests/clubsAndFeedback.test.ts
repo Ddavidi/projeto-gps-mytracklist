@@ -139,11 +139,14 @@ describe('Clube do Álbum (3 modos) e Feedback', () => {
     expect(adv.advanced).toBe(1);
   });
 
-  it('Amigo Oculto da Música: sorteio sem auto-tira, anonimato, chute opcional após review e revelação com prêmios', async () => {
-    const created = await clubs.createClub(alice, 'Clube Secreto', '', 'rotation');
+  it('Amigo Oculto da Música: clube dedicado, sorteio sem auto-tira, edição, anonimato, chute opcional e revelação', async () => {
+    const created = await clubs.createClub(alice, 'Clube Secreto', '', 'secret_santa');
     const clubId = Number(created.clubId);
     await clubs.addMemberByUsername(clubId, alice, 'bob');
     await clubs.addMemberByUsername(clubId, alice, 'carol');
+
+    // Clube no modo secret_santa não permite rodar semana normal
+    expect((await clubs.advanceRound(clubId, alice)).success).toBe(false);
 
     // Inicia Amigo Oculto com etapa de chute ativada
     const started = await clubs.startSecretSanta(clubId, alice, {
@@ -152,6 +155,16 @@ describe('Clube do Álbum (3 modos) e Feedback', () => {
       allowGuesses: true,
     });
     expect(started.success).toBe(true);
+
+    // Apenas o dono pode editar o Amigo Oculto
+    expect((await clubs.updateSecretSanta(clubId, bob, { title: 'Hack' })).success).toBe(false);
+    const edited = await clubs.updateSecretSanta(clubId, alice, {
+      title: 'Amigo Oculto Editado',
+      durationDays: 10,
+      allowGuesses: true,
+    });
+    expect(edited.success).toBe(true);
+    expect(edited.santa?.title).toBe('Amigo Oculto Editado');
 
     // Fase 1: ninguém tira a si mesmo
     const stateA1 = await clubs.getSecretSanta(clubId, alice);

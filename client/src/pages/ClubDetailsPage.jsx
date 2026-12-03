@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Container,
   Box,
@@ -24,8 +24,6 @@ import {
   DialogContent,
   DialogActions,
   MenuItem,
-  Tabs,
-  Tab,
   alpha,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -44,7 +42,6 @@ import SendIcon from '@mui/icons-material/Send';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import PersonRemoveOutlinedIcon from '@mui/icons-material/PersonRemoveOutlined';
-import CardGiftcardRoundedIcon from '@mui/icons-material/CardGiftcardRounded';
 import {
   getClubDetails,
   updateClub,
@@ -70,21 +67,12 @@ const MODE_INFO = {
   random_album: { label: 'Álbum Aleatório', hint: 'Toda semana o sistema sorteia um álbum inédito do Spotify para o grupo.' },
   rotation: { label: 'Ordem de Relógio', hint: 'Cada semana é a vez de um membro. Escolha seu álbum antes da sua vez para não ser pulado!' },
   secret_draw: { label: 'Sorteio Secreto', hint: 'Todos escolhem um álbum em segredo. Ninguém vê a escolha dos outros até o sorteio!' },
+  secret_santa: { label: 'Amigo Oculto', hint: 'Cada pessoa tira um amigo secreto, presenteia um álbum inédito e tudo é revelado no final!' },
 };
 
 export default function ClubDetailsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = searchParams.get('tab') === 'secret-santa' ? 1 : 0;
-
-  const handleTabChange = (_event, nextTab) => {
-    if (nextTab === 1) {
-      setSearchParams({ tab: 'secret-santa' }, { replace: true });
-    } else {
-      setSearchParams({}, { replace: true });
-    }
-  };
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -306,8 +294,86 @@ export default function ClubDetailsPage() {
   }
 
   const { club, members, myPick, currentRound, history } = data;
+  const isSecretSanta = club.mode === 'secret_santa';
   const modeMeta = MODE_INFO[club.mode] || MODE_INFO.rotation;
   const readyCount = members.filter((m) => m.has_pick).length;
+
+  const membersCard = (
+    <Paper sx={{ p: 3, borderRadius: 4 }}>
+      <Typography variant="h6" fontWeight={800} sx={{ mb: 1.5 }}>
+        Membros ({members.length})
+      </Typography>
+      <List disablePadding>
+        {members.map((m, idx) => (
+          <ListItem
+            key={m.user_id}
+            disableGutters
+            sx={{ py: 0.75 }}
+            secondaryAction={
+              club.is_owner ? (
+                <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                  {club.mode === 'rotation' && (
+                    <>
+                      <IconButton size="small" disabled={idx === 0} onClick={() => handleMoveMember(idx, -1)} aria-label="Subir na ordem">
+                        <ArrowUpwardIcon sx={{ fontSize: 16 }} />
+                      </IconButton>
+                      <IconButton size="small" disabled={idx === members.length - 1} onClick={() => handleMoveMember(idx, 1)} aria-label="Descer na ordem">
+                        <ArrowDownwardIcon sx={{ fontSize: 16 }} />
+                      </IconButton>
+                    </>
+                  )}
+                  {m.role !== 'owner' && (
+                    <IconButton size="small" color="error" onClick={() => handleRemoveMember(m)} aria-label={`Remover ${m.username}`}>
+                      <PersonRemoveOutlinedIcon sx={{ fontSize: 16 }} />
+                    </IconButton>
+                  )}
+                </Box>
+              ) : null
+            }
+          >
+            <ListItemAvatar>
+              <Avatar component={Link} to={`/user/${m.username}`} src={m.avatar_url} sx={{ width: 36, height: 36 }}>
+                {m.username?.charAt(0).toUpperCase()}
+              </Avatar>
+            </ListItemAvatar>
+            <ListItemText
+              primary={
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+                  <Typography component={Link} to={`/user/${m.username}`} variant="body2" fontWeight={700} sx={{ color: 'text.primary', textDecoration: 'none' }}>
+                    {club.mode === 'rotation' ? `${idx + 1}. ` : ''}@{m.username}
+                  </Typography>
+                  {!isSecretSanta && m.is_next_turn && (
+                    <Chip size="small" color="primary" label="Próxima vez" sx={{ height: 18, fontSize: '0.65rem', fontWeight: 800 }} />
+                  )}
+                </Box>
+              }
+              secondary={
+                isSecretSanta || club.mode === 'random_album'
+                  ? m.name || ''
+                  : m.has_pick
+                    ? 'Álbum escolhido ✓'
+                    : 'Aguardando escolha'
+              }
+            />
+          </ListItem>
+        ))}
+      </List>
+
+      <Divider sx={{ my: 2 }} />
+      <Box component="form" onSubmit={handleInviteMember} sx={{ display: 'flex', gap: 1 }}>
+        <TextField
+          fullWidth
+          size="small"
+          placeholder="Adicionar amigo (@usuario)"
+          value={inviteUsername}
+          onChange={(e) => setInviteUsername(e.target.value)}
+        />
+        <Button type="submit" variant="outlined" size="small" disabled={inviting || !inviteUsername.trim()} startIcon={<PersonAddAlt1OutlinedIcon />} sx={{ textTransform: 'none', flexShrink: 0 }}>
+          Convidar
+        </Button>
+      </Box>
+    </Paper>
+  );
 
   return (
     <Container maxWidth="lg" sx={{ py: { xs: 2.5, md: 5 } }} className="mtl-reveal">
@@ -320,7 +386,7 @@ export default function ClubDetailsPage() {
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: { xs: 'flex-start', md: 'center' }, flexDirection: { xs: 'column', md: 'row' }, gap: 2 }}>
           <Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 0.75 }}>
-              <Chip size="small" color="primary" label={modeMeta.label} sx={{ fontWeight: 700 }} />
+              <Chip size="small" color={isSecretSanta ? 'secondary' : 'primary'} label={modeMeta.label} sx={{ fontWeight: 700 }} />
               <Chip
                 size="small"
                 variant="outlined"
@@ -345,19 +411,21 @@ export default function ClubDetailsPage() {
           </Box>
 
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-            <Button
-              variant="contained"
-              startIcon={<CasinoRoundedIcon />}
-              onClick={handleAdvanceRound}
-              disabled={busyAdvance}
-              sx={{ borderRadius: 2.5, fontWeight: 700, textTransform: 'none' }}
-            >
-              {busyAdvance
-                ? 'Sorteando...'
-                : currentRound
-                  ? 'Iniciar próxima semana'
-                  : 'Iniciar semana #1'}
-            </Button>
+            {!isSecretSanta && (
+              <Button
+                variant="contained"
+                startIcon={<CasinoRoundedIcon />}
+                onClick={handleAdvanceRound}
+                disabled={busyAdvance}
+                sx={{ borderRadius: 2.5, fontWeight: 700, textTransform: 'none' }}
+              >
+                {busyAdvance
+                  ? 'Sorteando...'
+                  : currentRound
+                    ? 'Iniciar próxima semana'
+                    : 'Iniciar semana #1'}
+              </Button>
+            )}
             {club.is_owner && (
               <Button
                 variant="outlined"
@@ -382,30 +450,11 @@ export default function ClubDetailsPage() {
       {error && <Alert severity="error" sx={{ mb: 2.5 }}>{error}</Alert>}
       {info && <Alert severity="success" sx={{ mb: 2.5 }}>{info}</Alert>}
 
-      <Paper sx={{ mb: 3, borderRadius: 3, px: 1 }}>
-        <Tabs
-          value={activeTab}
-          onChange={handleTabChange}
-          variant="scrollable"
-          scrollButtons="auto"
-        >
-          <Tab
-            icon={<AlbumIcon fontSize="small" />}
-            iconPosition="start"
-            label="Álbum da Semana"
-            sx={{ textTransform: 'none', fontWeight: 700, minHeight: 52 }}
-          />
-          <Tab
-            icon={<CardGiftcardRoundedIcon fontSize="small" />}
-            iconPosition="start"
-            label="Amigo Oculto"
-            sx={{ textTransform: 'none', fontWeight: 700, minHeight: 52 }}
-          />
-        </Tabs>
-      </Paper>
-
-      {activeTab === 1 ? (
-        <SecretSantaPanel clubId={id} members={members} />
+      {isSecretSanta ? (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <SecretSantaPanel clubId={id} members={members} />
+          {membersCard}
+        </Box>
       ) : (
       <Grid container spacing={3}>
         {/* Coluna Principal: Álbum da Semana + Comparativo */}
@@ -702,78 +751,7 @@ export default function ClubDetailsPage() {
           )}
 
           {/* Membros & Status */}
-          <Paper sx={{ p: 3, borderRadius: 4 }}>
-            <Typography variant="h6" fontWeight={800} sx={{ mb: 1.5 }}>
-              Membros ({members.length})
-            </Typography>
-            <List disablePadding>
-              {members.map((m, idx) => (
-                <ListItem
-                  key={m.user_id}
-                  disableGutters
-                  sx={{ py: 0.75 }}
-                  secondaryAction={
-                    club.is_owner ? (
-                      <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                        {club.mode === 'rotation' && (
-                          <>
-                            <IconButton size="small" disabled={idx === 0} onClick={() => handleMoveMember(idx, -1)} aria-label="Subir na ordem">
-                              <ArrowUpwardIcon sx={{ fontSize: 16 }} />
-                            </IconButton>
-                            <IconButton size="small" disabled={idx === members.length - 1} onClick={() => handleMoveMember(idx, 1)} aria-label="Descer na ordem">
-                              <ArrowDownwardIcon sx={{ fontSize: 16 }} />
-                            </IconButton>
-                          </>
-                        )}
-                        {m.role !== 'owner' && (
-                          <IconButton size="small" color="error" onClick={() => handleRemoveMember(m)} aria-label={`Remover ${m.username}`}>
-                            <PersonRemoveOutlinedIcon sx={{ fontSize: 16 }} />
-                          </IconButton>
-                        )}
-                      </Box>
-                    ) : null
-                  }
-                >
-                  <ListItemAvatar>
-                    <Avatar component={Link} to={`/user/${m.username}`} src={m.avatar_url} sx={{ width: 36, height: 36 }}>
-                      {m.username?.charAt(0).toUpperCase()}
-                    </Avatar>
-                  </ListItemAvatar>
-                  <ListItemText
-                    primary={
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-                        <Typography component={Link} to={`/user/${m.username}`} variant="body2" fontWeight={700} sx={{ color: 'text.primary', textDecoration: 'none' }}>
-                          {club.mode === 'rotation' ? `${idx + 1}. ` : ''}@{m.username}
-                        </Typography>
-                        {m.is_next_turn && <Chip size="small" color="primary" label="Próxima vez" sx={{ height: 18, fontSize: '0.65rem', fontWeight: 800 }} />}
-                      </Box>
-                    }
-                    secondary={
-                      club.mode === 'random_album'
-                        ? m.name || ''
-                        : m.has_pick
-                          ? 'Álbum escolhido ✓'
-                          : 'Aguardando escolha'
-                    }
-                  />
-                </ListItem>
-              ))}
-            </List>
-
-            <Divider sx={{ my: 2 }} />
-            <Box component="form" onSubmit={handleInviteMember} sx={{ display: 'flex', gap: 1 }}>
-              <TextField
-                fullWidth
-                size="small"
-                placeholder="Adicionar amigo (@usuario)"
-                value={inviteUsername}
-                onChange={(e) => setInviteUsername(e.target.value)}
-              />
-              <Button type="submit" variant="outlined" size="small" disabled={inviting || !inviteUsername.trim()} startIcon={<PersonAddAlt1OutlinedIcon />} sx={{ textTransform: 'none', flexShrink: 0 }}>
-                Convidar
-              </Button>
-            </Box>
-          </Paper>
+          {membersCard}
         </Grid>
       </Grid>
       )}
@@ -811,6 +789,7 @@ export default function ClubDetailsPage() {
               <MenuItem value="rotation">Ordem de Relógio (Rodízio)</MenuItem>
               <MenuItem value="secret_draw">Sorteio Secreto</MenuItem>
               <MenuItem value="random_album">Álbum Aleatório</MenuItem>
+              <MenuItem value="secret_santa">Amigo Oculto da Música</MenuItem>
             </TextField>
           </DialogContent>
           <DialogActions sx={{ px: 3, pb: 2 }}>
