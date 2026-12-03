@@ -238,7 +238,7 @@ export default function MentionTextField({
                   }}
                 >
                   <ListItemAvatar sx={{ minWidth: 38 }}>
-                    <Avatar src={u.avatar_url} sx={{ width: 28, height: 28, fontSize: '0.75rem', bgcolor: 'primary.main' }}>
+                    <Avatar src={u.avatar_url || u.user_avatar || undefined} sx={{ width: 28, height: 28, fontSize: '0.75rem', bgcolor: 'primary.main' }}>
                       {u.username?.charAt(0).toUpperCase()}
                     </Avatar>
                   </ListItemAvatar>

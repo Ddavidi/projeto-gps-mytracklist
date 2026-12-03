@@ -98,7 +98,7 @@ export class SocialController {
   async getFollowers(userId: number) {
     try {
       const followers = await this.db.all(
-        `SELECT u.id, u.username, u.name, u.avatar_url as user_avatar, f."createdAt" as followed_at
+        `SELECT u.id, u.username, u.name, u.avatar_url, u.avatar_url as user_avatar, f."createdAt" as followed_at
          FROM follows f
          JOIN users u ON u.id = f."followerId"
          WHERE f."followingId" = ?
@@ -118,7 +118,7 @@ export class SocialController {
   async getFollowing(userId: number) {
     try {
       const following = await this.db.all(
-        `SELECT u.id, u.username, u.name, u.avatar_url as user_avatar, f."createdAt" as followed_at
+        `SELECT u.id, u.username, u.name, u.avatar_url, u.avatar_url as user_avatar, f."createdAt" as followed_at
          FROM follows f
          JOIN users u ON u.id = f."followingId"
          WHERE f."followerId" = ?
