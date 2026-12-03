@@ -24,6 +24,7 @@ import {
   DialogContent,
   DialogActions,
   MenuItem,
+  LinearProgress,
   alpha,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -539,6 +540,75 @@ export default function ClubDetailsPage() {
                 </Box>
 
                 <Divider sx={{ my: 2.5 }} />
+
+                {currentRound.member_progress?.length > 0 && (
+                  <>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
+                      <Typography variant="subtitle1" fontWeight={800}>
+                        Progresso no álbum
+                      </Typography>
+                      {currentRound.total_tracks > 0 && (
+                        <Typography variant="caption" color="text.secondary" className="mtl-mono">
+                          {currentRound.total_tracks} {currentRound.total_tracks === 1 ? 'faixa' : 'faixas'}
+                        </Typography>
+                      )}
+                    </Box>
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mb: 2.5 }}>
+                      {currentRound.member_progress.map((mp) => (
+                        <Box key={mp.user_id}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5, gap: 1 }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                              <Avatar
+                                component={Link}
+                                to={`/user/${mp.username}`}
+                                src={mp.avatar_url}
+                                sx={{ width: 24, height: 24, fontSize: '0.7rem' }}
+                              >
+                                {mp.username?.charAt(0).toUpperCase()}
+                              </Avatar>
+                              <Typography
+                                component={Link}
+                                to={`/user/${mp.username}`}
+                                variant="body2"
+                                fontWeight={700}
+                                noWrap
+                                sx={{ color: 'text.primary', textDecoration: 'none' }}
+                              >
+                                @{mp.username}
+                              </Typography>
+                            </Box>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+                              {mp.total_tracks > 0 && (
+                                <Typography variant="caption" color="text.secondary" className="mtl-mono">
+                                  {mp.rated_tracks}/{mp.total_tracks}
+                                </Typography>
+                              )}
+                              <Chip
+                                size="small"
+                                label={`${mp.percent}%`}
+                                color={mp.percent === 100 ? 'success' : mp.percent > 0 ? 'primary' : 'default'}
+                                variant={mp.percent === 100 ? 'filled' : 'outlined'}
+                                className="mtl-mono"
+                                sx={{ height: 20, fontSize: '0.7rem', fontWeight: 800, minWidth: 46 }}
+                              />
+                            </Box>
+                          </Box>
+                          <LinearProgress
+                            variant="determinate"
+                            value={mp.percent}
+                            color={mp.percent === 100 ? 'success' : 'primary'}
+                            sx={{
+                              height: 6,
+                              borderRadius: 999,
+                              bgcolor: (theme) => alpha(theme.palette.text.primary, 0.08),
+                            }}
+                          />
+                        </Box>
+                      ))}
+                    </Box>
+                    <Divider sx={{ my: 2.5 }} />
+                  </>
+                )}
 
                 <Typography variant="subtitle1" fontWeight={800} sx={{ mb: 1.5 }}>
                   Notas do grupo ({currentRound.member_reviews?.length || 0}/{members.length})

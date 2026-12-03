@@ -5,6 +5,26 @@ import { SpotifyService } from '../services/SpotifyService';
 import { requireAuth } from '../middleware/auth';
 
 const RANDOM_LETTERS = 'abcdefghijklmnopqrstuvwxyz';
+const albumTracksCache = new Map<string, { trackIds: string[]; expiresAt: number }>();
+
+function createAlbumTrackIdsLoader(spotifyService: SpotifyService) {
+  return async (albumId: string): Promise<string[]> => {
+    const key = String(albumId || '').trim();
+    if (!key) return [];
+    const cached = albumTracksCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.trackIds;
+    }
+    try {
+      const details = await spotifyService.getAlbumDetails(key);
+      const trackIds = (details?.tracks || []).map((t: any) => String(t.id)).filter(Boolean);
+      albumTracksCache.set(key, { trackIds, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+      return trackIds;
+    } catch {
+      return [];
+    }
+  };
+}
 
 export function createRandomAlbumPicker(spotifyService: SpotifyService) {
   return async (excludedIds: Set<string>): Promise<AlbumPickInput | null> => {
@@ -33,6 +53,7 @@ export function createRandomAlbumPicker(spotifyService: SpotifyService) {
 
 export function createClubRouter(clubController: ClubController, spotifyService: SpotifyService): Router {
   const router = Router();
+  const loadAlbumTrackIds = createAlbumTrackIdsLoader(spotifyService);
   router.use(requireAuth);
 
   /** GET /clubs — lista clubes do usuário autenticado */
@@ -61,7 +82,7 @@ export function createClubRouter(clubController: ClubController, spotifyService:
   router.get('/:id', async (req: Request, res: Response) => {
     const clubId = Number(req.params.id);
     if (isNaN(clubId)) return res.status(400).json({ error: 'ID inválido.' });
-    const result = await clubController.getClubDetails(clubId, req.user!.userId);
+    const result = await clubController.getClubDetails(clubId, req.user!.userId, loadAlbumTrackIds);
     if (result.success) res.json(result);
     else res.status((result as any).status || 400).json({ error: (result as any).message });
   });

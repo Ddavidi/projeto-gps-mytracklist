@@ -119,8 +119,23 @@ describe('Clube do Álbum (3 modos) e Feedback', () => {
     const r1 = await clubs.advanceRound(clubId, alice);
     expect(r1.success).toBe(true);
 
+    // Progresso por faixas avaliadas (% do álbum da semana)
+    await reviews.createReview(alice, 'track', 't1', 8);
+    await reviews.createReview(alice, 'track', 't2', 9);
+    await reviews.createReview(bob, 'track', 't1', 10);
+    await reviews.createReview(bob, 'track', 't2', 9);
+    await reviews.createReview(bob, 'track', 't3', 8);
+    await reviews.createReview(bob, 'track', 't4', 9);
+
     // Discussão da semana
-    const details = await clubs.getClubDetails(clubId, alice);
+    const details = await clubs.getClubDetails(clubId, alice, async () => ['t1', 't2', 't3', 't4']);
+    expect(details.currentRound.total_tracks).toBe(4);
+    const aliceProg = details.currentRound.member_progress.find((p: any) => p.user_id === alice);
+    const bobProg = details.currentRound.member_progress.find((p: any) => p.user_id === bob);
+    expect(aliceProg.percent).toBe(50);
+    expect(aliceProg.rated_tracks).toBe(2);
+    expect(bobProg.percent).toBe(100);
+    expect(bobProg.rated_tracks).toBe(4);
     const roundId = Number(details.currentRound.id);
     await clubs.addRoundMessage(clubId, roundId, alice, 'Que disco incrível @bob!');
     const msgs = await clubs.getRoundMessages(clubId, roundId, bob);

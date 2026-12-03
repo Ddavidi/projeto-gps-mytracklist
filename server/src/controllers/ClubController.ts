@@ -358,7 +358,11 @@ export class ClubController {
     };
   }
 
-  async getClubDetails(clubId: number, requesterId: number) {
+  async getClubDetails(
+    clubId: number,
+    requesterId: number,
+    getAlbumTrackIds?: (albumId: string) => Promise<string[]>
+  ) {
     try {
       const club = await this.db.get('SELECT * FROM album_clubs WHERE id = ?', [clubId]);
       if (!club) return { success: false, status: 404, message: 'Clube não encontrado.' };
@@ -396,10 +400,12 @@ export class ClubController {
       const currentRound = rounds && rounds.length > 0 ? rounds[0] : null;
       const history = rounds && rounds.length > 1 ? rounds.slice(1) : [];
 
-      // Comparativo de avaliações dos membros para o álbum da semana atual
+      // Comparativo de avaliações dos membros para o álbum da semana atual + progresso por faixa (%)
       let memberReviews: any[] = [];
       let averageRating: number | null = null;
-      if (currentRound) {
+      let totalTracks = 0;
+      let memberProgress: any[] = [];
+      if (currentRound && club.mode !== 'secret_santa') {
         const memberIds = (members || []).map((m: any) => Number(m.user_id));
         if (memberIds.length > 0) {
           const placeholders = memberIds.map(() => '?').join(', ');
@@ -417,6 +423,60 @@ export class ClubController {
             const sum = memberReviews.reduce((acc, r) => acc + Number(r.rating), 0);
             averageRating = Math.round((sum / memberReviews.length) * 10) / 10;
           }
+
+          const reviewByUser = new Map<number, any>();
+          for (const r of memberReviews) {
+            reviewByUser.set(Number(r.user_id), r);
+          }
+
+          const trackIds = getAlbumTrackIds
+            ? await getAlbumTrackIds(String(currentRound.album_id)).catch(() => [])
+            : [];
+          const uniqueTrackIds = [...new Set((trackIds || []).map((t) => String(t)).filter(Boolean))];
+          totalTracks = uniqueTrackIds.length;
+
+          const ratedCountByUser = new Map<number, number>();
+          if (totalTracks > 0) {
+            const trackPlaceholders = uniqueTrackIds.map(() => '?').join(', ');
+            const trackRows = await this.db.all(
+              `SELECT "userId" as user_id, COUNT(DISTINCT item_id) as rated_count
+               FROM reviews
+               WHERE item_type = 'track' AND "userId" IN (${placeholders}) AND item_id IN (${trackPlaceholders})
+               GROUP BY "userId"`,
+              [...memberIds, ...uniqueTrackIds]
+            );
+            for (const tr of trackRows || []) {
+              ratedCountByUser.set(Number(tr.user_id), Number(tr.rated_count) || 0);
+            }
+          }
+
+          memberProgress = (members || [])
+            .map((m: any) => {
+              const uid = Number(m.user_id);
+              const ratedTracks = Math.min(totalTracks, ratedCountByUser.get(uid) || 0);
+              const albumRev = reviewByUser.get(uid) || null;
+              const percent =
+                totalTracks > 0
+                  ? Math.min(100, Math.round((ratedTracks / totalTracks) * 100))
+                  : albumRev
+                    ? 100
+                    : 0;
+              return {
+                user_id: uid,
+                username: m.username,
+                name: m.name,
+                avatar_url: m.avatar_url,
+                rated_tracks: ratedTracks,
+                total_tracks: totalTracks,
+                percent,
+                has_album_review: Boolean(albumRev),
+                album_rating: albumRev ? Number(albumRev.rating) : null,
+              };
+            })
+            .sort((a: any, b: any) => {
+              if (b.percent !== a.percent) return b.percent - a.percent;
+              return (b.album_rating ?? -1) - (a.album_rating ?? -1);
+            });
         }
       }
 
@@ -466,6 +526,8 @@ export class ClubController {
               is_expired: Date.now() > Number(currentRound.ends_at),
               average_rating: averageRating,
               member_reviews: memberReviews,
+              total_tracks: totalTracks,
+              member_progress: memberProgress,
             }
           : null,
         history,
