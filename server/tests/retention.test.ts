@@ -172,7 +172,7 @@ describe('retenção (banco)', () => {
       await savePushSubscription(db, alice, sub(2));
       await social.followUser(bob, alice);
       expect(pushes.map((p) => p.endpoint)).toEqual(['https://push.example/1', 'https://push.example/2']);
-      expect(pushes[0].payload).toMatchObject({ title: 'Novo seguidor', body: 'bob começou a te seguir.', url: '/profile?tab=social' });
+      expect(pushes[0].payload).toMatchObject({ title: 'Novo seguidor', body: 'bob começou a te seguir.', url: '/user/bob' });
     });
 
     it('usa o nome (não o @usuário) quando a pessoa tem nome', async () => {
@@ -214,7 +214,7 @@ describe('retenção (banco)', () => {
       await saveNativePushToken(db, alice, 'fcm_token_valido_android_123456', 'android');
       await social.followUser(bob, alice);
       expect(nativeSent).toEqual([
-        { token: 'fcm_token_valido_android_123456', url: '/profile?tab=social', platform: 'android' },
+        { token: 'fcm_token_valido_android_123456', url: '/user/bob', platform: 'android' },
       ]);
 
       setNativePushSender(async () => {

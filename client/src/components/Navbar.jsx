@@ -62,6 +62,8 @@ const ITEM_PATH = { album: '/album/', track: '/track/', artist: '/artist/' };
 
 /** Para onde a notificação leva. */
 function notificationLink(n) {
+  // O servidor já manda o link certo (comentário, menção, clube...). O resto é para notificações antigas.
+  if (n.url) return n.url;
   if (n.type === 'follow_request') return '/profile?tab=social';
   if (n.type === 'listen_later_reminder') return '/profile?tab=listen-later';
   if (n.type === 'list_invite' && n.reference_id) return `/lists/${n.reference_id}`;

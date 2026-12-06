@@ -648,7 +648,11 @@ export class ClubController {
       'INSERT INTO album_club_messages (club_id, round_id, user_id, content) VALUES (?, ?, ?, ?)',
       [clubId, roundId, userId, clean.slice(0, 800)]
     );
-    await notifyMentions(this.db, clean, userId, clubId);
+    await notifyMentions(this.db, clean, userId, clubId, [], {
+      kind: 'club',
+      club_id: clubId,
+      message_id: Number(res.lastInsertRowid),
+    });
     return { success: true, messageId: res.lastInsertRowid };
   }
 

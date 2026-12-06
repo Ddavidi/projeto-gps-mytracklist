@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import useScrollHighlight from '../hooks/useScrollHighlight';
 import {
   Card,
   Avatar,
@@ -47,7 +48,11 @@ const TYPE_LABEL = {
   artist: 'Artista',
 };
 
-function ReviewCard({ review }) {
+/**
+ * defaultShowComments: abre os comentários ao montar (ex.: vindo de uma notificação).
+ * highlightCommentId: rola até esse comentário e o destaca.
+ */
+function ReviewCard({ review, defaultShowComments = false, highlightCommentId = null }) {
   const { user: currentUser } = useAuth();
   const [liked, setLiked] = useState(Boolean(review.is_liked));
   const [likesCount, setLikesCount] = useState(Number(review.likes_count) || 0);
@@ -100,6 +105,17 @@ function ReviewCard({ review }) {
     if (review.item_type === 'artist') return `/artist/${review.item_id}`;
     return `/track/${review.item_id}`;
   };
+
+  const highlightOn = useScrollHighlight(
+    highlightCommentId ? `comment-${highlightCommentId}` : null,
+    showComments && !loadingComments && comments.length > 0
+  );
+
+  useEffect(() => {
+    if (defaultShowComments) toggleComments();
+    // Só ao montar: abre os comentários quando a tela veio de uma notificação.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const toggleComments = async () => {
     if (!showComments) {
@@ -467,7 +483,7 @@ function ReviewCard({ review }) {
                 </Typography>
               ) : (
                 comments.map((comment) => (
-                  <Box key={comment.id} sx={{ display: 'flex', gap: 1.5 }}>
+                  <Box key={comment.id} id={`comment-${comment.id}`} sx={{ display: 'flex', gap: 1.5, scrollMarginTop: 96 }}>
                     <Avatar
                       src={comment.user_avatar}
                       sx={{ width: 30, height: 30, cursor: 'pointer', fontSize: '0.8rem' }}
@@ -479,11 +495,16 @@ function ReviewCard({ review }) {
                     <Box
                       sx={{
                         flex: 1,
-                        bgcolor: 'background.paper',
+                        bgcolor: (theme) =>
+                          highlightOn && String(comment.id) === String(highlightCommentId)
+                            ? alpha(theme.palette.primary.main, 0.14)
+                            : theme.palette.background.paper,
                         p: 1.5,
                         borderRadius: 2,
                         border: '1px solid',
-                        borderColor: 'divider',
+                        borderColor:
+                          highlightOn && String(comment.id) === String(highlightCommentId) ? 'primary.main' : 'divider',
+                        transition: 'background-color .6s ease, border-color .6s ease',
                       }}
                     >
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5, gap: 1 }}>

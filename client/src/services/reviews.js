@@ -161,3 +161,12 @@ export const unlikeComment = async (commentId) => {
   const response = await api.delete(`/reviews/comments/${commentId}/like`);
   return response.data;
 };
+
+/**
+ * Review para quem está logado (destino das notificações): mesmo formato do feed,
+ * respeitando privacidade (privada, close friends, perfil privado).
+ */
+export const getReviewForViewer = async (reviewId) => {
+  const response = await api.get(`/reviews/view/${reviewId}`);
+  return response.data;
+};

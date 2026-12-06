@@ -217,60 +217,93 @@ async function sendFcmNotification(token: string, payload: PushPayload): Promise
 const ITEM_PATH: Record<string, string> = { album: '/album/', track: '/track/', artist: '/artist/' };
 
 /** Texto e link de cada tipo (usado no push; o app monta o próprio texto). */
-export function describeNotification(type: string, actorName: string, data: any = {}, referenceId?: number | null): PushPayload {
+/**
+ * Para onde cada notificação leva — fonte única usada pelo sino do app, pelo Web Push e pelo push nativo.
+ * Comentário e menção abrem a review já com os comentários abertos e o comentário em destaque;
+ * menção em discussão de clube abre o clube na mensagem.
+ */
+export function notificationUrl(type: string, data: any = {}, referenceId?: number | null, actorUsername?: string): string {
+  const d = data || {};
+  const reviewUrl = (reviewId: any, commentId?: any) =>
+    reviewId ? `/review/${reviewId}${commentId ? `?comment=${commentId}` : ''}` : '/profile';
+  switch (type) {
+    case 'like':
+      return reviewUrl(referenceId);
+    case 'comment':
+      return reviewUrl(referenceId, d.comment_id);
+    case 'mention':
+      if (d.kind === 'club') return `/clubs/${d.club_id || referenceId}${d.message_id ? `?message=${d.message_id}` : ''}`;
+      if (d.kind === 'comment') return reviewUrl(d.review_id || referenceId, d.comment_id);
+      return reviewUrl(d.review_id || referenceId);
+    case 'follow':
+    case 'follow_accepted':
+      return actorUsername ? `/user/${actorUsername}` : '/profile?tab=social';
+    case 'follow_request':
+      return '/profile?tab=social';
+    case 'friend_reviewed_saved':
+      return d.item_type && d.item_id ? `${ITEM_PATH[d.item_type] || '/album/'}${d.item_id}` : '/';
+    case 'list_invite':
+      return referenceId ? `/lists/${referenceId}` : '/';
+    case 'club_invite':
+    case 'club_new_week':
+    case 'club_pick_reminder':
+      return referenceId ? `/clubs/${referenceId}` : '/clubs';
+    case 'secret_santa_update':
+      return referenceId ? `/clubs/${referenceId}?tab=secret-santa` : '/clubs';
+    case 'listen_later_reminder':
+      return '/profile?tab=listen-later';
+    default:
+      return '/';
+  }
+}
+
+/** Título e texto do push de cada tipo. */
+function describeText(type: string, actorName: string, data: any = {}): { title: string; body: string } {
   const who = actorName || 'Alguém';
   switch (type) {
     case 'like':
-      return { title: 'Nova curtida', body: `${who} curtiu sua avaliação.`, url: referenceId ? `/review/${referenceId}` : '/profile' };
+      return { title: 'Nova curtida', body: `${who} curtiu sua avaliação.` };
     case 'comment':
-      return { title: 'Novo comentário', body: `${who} comentou na sua avaliação.`, url: referenceId ? `/review/${referenceId}` : '/profile' };
+      return { title: 'Novo comentário', body: `${who} comentou na sua avaliação.` };
     case 'follow':
-      return { title: 'Novo seguidor', body: `${who} começou a te seguir.`, url: '/profile?tab=social' };
+      return { title: 'Novo seguidor', body: `${who} começou a te seguir.` };
     case 'follow_request':
-      return { title: 'Pedido para seguir', body: `${who} quer te seguir.`, url: '/profile?tab=social' };
+      return { title: 'Pedido para seguir', body: `${who} quer te seguir.` };
     case 'follow_accepted':
-      return { title: 'Pedido aceito', body: `${who} aceitou seu pedido para seguir.`, url: '/profile' };
+      return { title: 'Pedido aceito', body: `${who} aceitou seu pedido para seguir.` };
     case 'friend_reviewed_saved':
       return {
         title: `${who} avaliou algo que você salvou`,
         body: `${who} deu ${data.rating}/10 para ${data.item_name}, que está no seu Ouvir Depois.`,
-        url: data.item_type && data.item_id ? `${ITEM_PATH[data.item_type] || '/album/'}${data.item_id}` : '/',
       };
     case 'list_invite':
-      return {
-        title: 'Convite para uma lista',
-        body: `${who} te convidou para montar a lista "${data.list_title || ''}".`,
-        url: referenceId ? `/lists/${referenceId}` : '/',
-      };
+      return { title: 'Convite para uma lista', body: `${who} te convidou para montar a lista "${data.list_title || ''}".` };
     case 'mention':
       return {
         title: 'Você foi mencionado',
-        body: `${who} mencionou você em um comentário.`,
-        url: referenceId ? `/review/${referenceId}` : '/profile',
+        body:
+          data.kind === 'club'
+            ? `${who} mencionou você na discussão do clube.`
+            : data.kind === 'review'
+              ? `${who} mencionou você numa avaliação.`
+              : `${who} mencionou você em um comentário.`,
       };
     case 'club_invite':
-      return {
-        title: 'Convite para Clube do Álbum',
-        body: `${who} te adicionou ao clube "${data.club_name || ''}".`,
-        url: referenceId ? `/clubs/${referenceId}` : '/clubs',
-      };
+      return { title: 'Convite para Clube do Álbum', body: `${who} te adicionou ao clube "${data.club_name || ''}".` };
     case 'club_new_week':
       return {
         title: `Novo Álbum da Semana #${data.week_number || ''}`,
         body: `O clube "${data.club_name || ''}" sorteou "${data.album_name || ''}" para esta semana!`,
-        url: referenceId ? `/clubs/${referenceId}` : '/clubs',
       };
     case 'club_pick_reminder':
       return {
         title: 'Escolha seu álbum no Clube!',
         body: `Faltam menos de 24h para a virada da semana em "${data.club_name || ''}". Escolha seu álbum para não ser pulado!`,
-        url: referenceId ? `/clubs/${referenceId}` : '/clubs',
       };
     case 'secret_santa_update':
       return {
         title: String(data.title || 'Amigo Oculto Musical'),
         body: String(data.body || `Novidade no Amigo Oculto do clube "${data.club_name || ''}"!`),
-        url: referenceId ? `/clubs/${referenceId}?tab=secret-santa` : '/clubs',
       };
     case 'listen_later_reminder':
       return {
@@ -279,11 +312,20 @@ export function describeNotification(type: string, actorName: string, data: any 
           data.count > 1
             ? `${data.item_name} e mais ${data.count - 1} estão salvos há mais de um mês. Que tal ouvir hoje?`
             : `${data.item_name} está salvo há mais de um mês. Que tal ouvir hoje?`,
-        url: '/profile?tab=listen-later',
       };
     default:
-      return { title: 'MyTrackList', body: 'Você tem uma nova notificação.', url: '/' };
+      return { title: 'MyTrackList', body: 'Você tem uma nova notificação.' };
   }
+}
+
+export function describeNotification(
+  type: string,
+  actorName: string,
+  data: any = {},
+  referenceId?: number | null,
+  actorUsername?: string
+): PushPayload {
+  return { ...describeText(type, actorName, data || {}), url: notificationUrl(type, data, referenceId, actorUsername) };
 }
 
 export async function sendPushToUser(db: IDatabase, userId: number, payload: PushPayload): Promise<number> {
@@ -348,7 +390,7 @@ export async function createNotification(db: IDatabase, n: NewNotification): Pro
   if (!isPushEnabled() && !isNativePushEnabled()) return;
   const pushTask = (async () => {
     const actor = await db.get('SELECT name, username FROM users WHERE id = ?', [n.actorId]);
-    const payload = describeNotification(n.type, actor?.name || actor?.username || '', n.data || {}, n.referenceId);
+    const payload = describeNotification(n.type, actor?.name || actor?.username || '', n.data || {}, n.referenceId, actor?.username);
     await sendPushToUser(db, n.userId, { ...payload, tag: n.type });
   })().catch((err) => console.error('Falha no push:', err));
   if (customSender || customNativeSender) await pushTask; // nos testes, espera para poder conferir
@@ -403,7 +445,8 @@ export async function notifyMentions(
   text: string,
   actorId: number,
   referenceId: number,
-  excludeUserIds: number[] = []
+  excludeUserIds: number[] = [],
+  context: Record<string, unknown> = {}
 ): Promise<void> {
   if (!text) return;
   const matches = [...text.matchAll(/(?:^|\s)@([a-zA-Z0-9_]{3,30})/g)]
@@ -428,6 +471,7 @@ export async function notifyMentions(
         actorId,
         type: 'mention',
         referenceId,
+        data: Object.keys(context).length ? context : null,
       });
     } catch {
       // nunca trava o fluxo principal

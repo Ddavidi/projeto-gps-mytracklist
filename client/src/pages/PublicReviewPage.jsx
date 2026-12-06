@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Link as RouterLink, useParams } from 'react-router-dom';
+import { Link as RouterLink, useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { Avatar, Box, Button, CircularProgress, Container, Paper, Typography, alpha } from '@mui/material';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import RatingInput from '../components/RatingInput';
-import { getPublicReview } from '../services/reviews';
+import { getPublicReview, getReviewForViewer } from '../services/reviews';
+import ReviewCard from '../components/ReviewCard';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { useAuth } from '../context/AuthContext';
 
 const TYPE_LABEL = { album: 'Álbum', track: 'Música', artist: 'Artista' };
@@ -13,7 +15,7 @@ const ITEM_PATH = { album: '/album/', track: '/track/', artist: '/artist/' };
  * Página pública de uma review (aberta pelo link compartilhado). Funciona sem login e
  * convida quem não tem conta a entrar. Mostra o nome e a foto de quem avaliou, nunca o @usuário.
  */
-export default function PublicReviewPage() {
+function PublicReviewView() {
   const { id } = useParams();
   const { isAuthenticated } = useAuth() || {};
   const [state, setState] = useState({ loading: true, review: null, notFound: false });
@@ -147,4 +149,71 @@ export default function PublicReviewPage() {
       </Paper>
     </Container>
   );
+}
+
+/**
+ * Quem está logado vê o cartão completo da review (curtir, comentar), com os comentários já abertos
+ * quando vem de uma notificação de comentário ou menção (?comment=ID), rolando até o comentário.
+ */
+function ReviewForViewer({ id }) {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const commentId = searchParams.get('comment');
+  const [state, setState] = useState({ loading: true, review: null, error: '' });
+
+  useEffect(() => {
+    let cancelled = false;
+    setState({ loading: true, review: null, error: '' });
+    getReviewForViewer(id)
+      .then((review) => !cancelled && setState({ loading: false, review, error: '' }))
+      .catch((err) => {
+        if (cancelled) return;
+        const status = err?.response?.status;
+        setState({
+          loading: false,
+          review: null,
+          error: status === 403 ? 'Você não tem acesso a esta avaliação.' : 'Esta avaliação foi apagada ou não existe mais.',
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  if (state.loading) {
+    return (
+      <Box sx={{ display: 'grid', placeItems: 'center', py: 12 }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  return (
+    <Container maxWidth="sm" sx={{ py: { xs: 2, sm: 4 } }}>
+      <Button startIcon={<ArrowBackIcon />} color="inherit" onClick={() => navigate(-1)} sx={{ mb: 1.5, color: 'text.secondary' }}>
+        Voltar
+      </Button>
+      {state.error ? (
+        <Paper elevation={0} sx={{ p: 4, borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center' }}>
+          <Typography variant="h6" gutterBottom>Avaliação indisponível</Typography>
+          <Typography color="text.secondary" sx={{ mb: 2.5 }}>{state.error}</Typography>
+          <Button variant="contained" component={RouterLink} to="/">Ir para o início</Button>
+        </Paper>
+      ) : (
+        <ReviewCard
+          key={`${state.review.id}-${commentId || ''}`}
+          review={state.review}
+          defaultShowComments={Boolean(commentId)}
+          highlightCommentId={commentId}
+        />
+      )}
+    </Container>
+  );
+}
+
+/** /review/:id — com login, o cartão completo; sem login, a página pública. */
+export default function PublicReviewPage() {
+  const { id } = useParams();
+  const { isAuthenticated } = useAuth() || {};
+  return isAuthenticated ? <ReviewForViewer id={id} /> : <PublicReviewView />;
 }

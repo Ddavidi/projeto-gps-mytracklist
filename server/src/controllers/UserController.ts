@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { sendVerificationCodeEmail, sendPasswordResetEmail, sendLoginCodeEmail } from '../utils/email';
 import { isAdminEmail } from '../utils/admin';
 import { RetentionController } from './RetentionController';
+import { notificationUrl } from '../services/NotificationService';
 
 export class UserController {
   constructor(private db: IDatabase) {}
@@ -890,7 +891,8 @@ export class UserController {
       const notifications = (rows || []).map((n: any) => {
         let data = null;
         try { data = n.data ? JSON.parse(n.data) : null; } catch { data = null; }
-        return { ...n, data };
+        // Link pronto para o conteúdo da notificação (mesma regra do push).
+        return { ...n, data, url: notificationUrl(n.type, data, n.reference_id, n.actor_username) };
       });
       return { success: true, notifications };
     } catch (error) {

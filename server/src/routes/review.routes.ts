@@ -164,6 +164,22 @@ export function createReviewRouter(reviewController: ReviewController): Router {
   // COMENTÁRIOS
   // ==========================
 
+  /**
+   * GET /reviews/view/:id
+   * Uma review (com curtidas e contagem de comentários) para quem está logado e pode vê-la.
+   * É o destino das notificações de curtida, comentário e menção.
+   */
+  router.get('/view/:id', async (req: Request, res: Response) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(404).json({ error: 'Avaliação não encontrada.' });
+      return;
+    }
+    const result = await reviewController.getReviewForViewer(id, req.user!.userId);
+    if (result.success) res.json(result.review);
+    else res.status((result as any).status || 500).json({ error: result.message });
+  });
+
   router.get('/:reviewId/comments', async (req: Request, res: Response) => {
     const result = await reviewController.getReviewComments(Number(req.params.reviewId), req.user!.userId);
     if (result.success) res.json(result.comments);

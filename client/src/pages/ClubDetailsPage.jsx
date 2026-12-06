@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import useScrollHighlight from '../hooks/useScrollHighlight';
 import {
   Container,
   Box,
@@ -73,6 +74,9 @@ const MODE_INFO = {
 
 export default function ClubDetailsPage() {
   const { id } = useParams();
+  // ?message=ID (vindo de uma menção): rola até a mensagem da discussão e destaca.
+  const [searchParams] = useSearchParams();
+  const highlightMessageId = searchParams.get('message');
   const navigate = useNavigate();
 
   const [data, setData] = useState(null);
@@ -93,6 +97,10 @@ export default function ClubDetailsPage() {
 
   // Discussão da semana
   const [messages, setMessages] = useState([]);
+  const messageHighlightOn = useScrollHighlight(
+    highlightMessageId ? `club-msg-${highlightMessageId}` : null,
+    messages.length > 0
+  );
   const [newMessage, setNewMessage] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
 
@@ -673,11 +681,25 @@ export default function ClubDetailsPage() {
                     </Typography>
                   ) : (
                     messages.map((msg) => (
-                      <Box key={msg.id} sx={{ display: 'flex', gap: 1.25, alignItems: 'flex-start' }}>
+                      <Box key={msg.id} id={`club-msg-${msg.id}`} sx={{ display: 'flex', gap: 1.25, alignItems: 'flex-start' }}>
                         <Avatar src={msg.avatar_url} sx={{ width: 28, height: 28, fontSize: '0.75rem', mt: 0.25 }}>
                           {msg.username?.charAt(0).toUpperCase()}
                         </Avatar>
-                        <Box sx={{ flex: 1, bgcolor: (theme) => alpha(theme.palette.text.primary, 0.04), px: 1.5, py: 1, borderRadius: 2.5 }}>
+                        <Box
+                          sx={{
+                            flex: 1,
+                            bgcolor: (theme) =>
+                              messageHighlightOn && String(msg.id) === String(highlightMessageId)
+                                ? alpha(theme.palette.primary.main, 0.16)
+                                : alpha(theme.palette.text.primary, 0.04),
+                            outline: messageHighlightOn && String(msg.id) === String(highlightMessageId) ? '1px solid' : 'none',
+                            outlineColor: 'primary.main',
+                            transition: 'background-color .6s ease',
+                            px: 1.5,
+                            py: 1,
+                            borderRadius: 2.5,
+                          }}
+                        >
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                             <Typography component={Link} to={`/user/${msg.username}`} variant="caption" fontWeight={700} sx={{ color: 'text.primary', textDecoration: 'none' }}>
                               @{msg.username}

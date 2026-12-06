@@ -216,7 +216,7 @@ describe('Clube do Álbum (3 modos) e Feedback', () => {
 
     // Alice avalia o álbum recebido e agora pode chutar
     const receivedAlbumId = stateA2.secretSanta!.myGift!.album_id;
-    await reviews.createReview(alice, 'album', receivedAlbumId, 9.5, 'Amei o presente!');
+    await reviews.createReview(alice, 'album', receivedAlbumId, 9, 'Amei o presente!');
     const guessAfterReview = await clubs.submitSecretSantaGuess(clubId, alice, bob);
     expect(guessAfterReview.success).toBe(true);
 

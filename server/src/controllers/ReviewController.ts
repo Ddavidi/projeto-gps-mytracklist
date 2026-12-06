@@ -141,7 +141,10 @@ export class ReviewController {
       }
       if (reviewText && visibility !== 'private') {
         try {
-          await notifyMentions(this.db, reviewText, userId, Number(result.lastInsertRowid));
+          await notifyMentions(this.db, reviewText, userId, Number(result.lastInsertRowid), [], {
+            kind: 'review',
+            review_id: Number(result.lastInsertRowid),
+          });
         } catch (err) {
           console.error('Falha ao notificar menções na review:', err);
         }
@@ -394,6 +397,51 @@ export class ReviewController {
     }
   }
 
+  /**
+   * Uma review para quem está logado, no mesmo formato do feed (usado ao abrir uma notificação).
+   * Respeita a mesma regra de acesso: privada só a autora, close friends só a lista, perfil privado só seguidores.
+   */
+  async getReviewForViewer(reviewId: number, viewerId: number) {
+    try {
+      const access = await checkReviewAccess(this.db, reviewId, viewerId);
+      if (!access.ok) return { success: false, status: access.status, message: access.message };
+      const row = await this.db.get(
+        `SELECT r.id, r.item_id, r.item_type, r.item_name, r.item_image_url, r.item_preview_url, r.rating,
+                r.review_text, r.listened_at, r.is_relisten, r.vibe_tags, r.has_spoiler,
+                COALESCE(r.visibility, 'public') AS visibility, r."createdAt", r."updatedAt",
+                u.id AS author_id, u.username AS author_username, u.name AS author_name, u.avatar_url AS author_avatar,
+                (SELECT COUNT(*) FROM review_likes rl WHERE rl."reviewId" = r.id) AS likes_count,
+                (SELECT 1 FROM review_likes rl2 WHERE rl2."reviewId" = r.id AND rl2."userId" = ?) AS is_liked,
+                (SELECT COUNT(*) FROM review_comments rc WHERE rc.review_id = r.id) AS comments_count
+         FROM reviews r JOIN users u ON u.id = r."userId"
+         WHERE r.id = ?`,
+        [viewerId, reviewId]
+      );
+      if (!row) return { success: false, status: 404, message: 'Avaliação não encontrada.' };
+      let vibeTags: string[] = [];
+      try {
+        vibeTags = Array.isArray(row.vibe_tags) ? row.vibe_tags : JSON.parse(row.vibe_tags || '[]');
+      } catch {
+        vibeTags = [];
+      }
+      return {
+        success: true,
+        review: {
+          ...row,
+          vibe_tags: vibeTags,
+          is_relisten: Boolean(row.is_relisten),
+          has_spoiler: Boolean(row.has_spoiler),
+          is_liked: Boolean(row.is_liked),
+          likes_count: Number(row.likes_count || 0),
+          comments_count: Number(row.comments_count || 0),
+        },
+      };
+    } catch (error) {
+      console.error('Falha ao abrir avaliação:', error);
+      return { success: false, status: 500, message: 'Falha ao abrir avaliação.' };
+    }
+  }
+
   async getReviewComments(reviewId: number, requesterId?: number) {
     try {
       const access = await checkReviewAccess(this.db, reviewId, requesterId);
@@ -475,10 +523,21 @@ export class ReviewController {
       );
 
       // Notifica a autora da review (e manda push, se ela ativou)
+      const commentId = Number(result.lastInsertRowid);
       if (access.authorId !== userId) {
-        await createNotification(this.db, { userId: access.authorId, actorId: userId, type: 'comment', referenceId: reviewId });
+        await createNotification(this.db, {
+          userId: access.authorId,
+          actorId: userId,
+          type: 'comment',
+          referenceId: reviewId,
+          data: { comment_id: commentId },
+        });
       }
-      await notifyMentions(this.db, content, userId, reviewId, [access.authorId]);
+      await notifyMentions(this.db, content, userId, reviewId, [access.authorId], {
+        kind: 'comment',
+        review_id: reviewId,
+        comment_id: commentId,
+      });
 
       return { success: true, commentId: result.lastInsertRowid };
     } catch (error) {
