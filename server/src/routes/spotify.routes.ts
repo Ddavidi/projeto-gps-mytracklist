@@ -61,10 +61,24 @@ export function createSpotifyRouter(spotifyService: SpotifyService, userControll
     try {
       const results = await spotifyService.searchMulti(query);
       res.json(results);
-    } catch (err) {
-      console.error('Erro na busca Spotify:', err);
-      res.status(500).json({ error: 'Falha ao buscar no Spotify.' });
+    } catch (err: any) {
+      console.error('Erro na busca Spotify:', err?.message || err);
+      // 502: o problema está no Spotify (conta do app, credenciais, limite), não na busca da pessoa.
+      res.status(502).json({
+        error: 'O Spotify não respondeu à busca agora. Tente de novo em alguns minutos.',
+        code: 'SPOTIFY_UNAVAILABLE',
+      });
     }
+  });
+
+  /**
+   * GET /spotify/health
+   * Diagnóstico da integração com o Spotify (sem chaves): token, busca e catálogo.
+   */
+  router.get('/health', async (_req: Request, res: Response) => {
+    const result = await spotifyService.diagnose();
+    const healthy = result.token === 'ok' && result.search?.ok && result.catalog?.ok;
+    res.status(healthy ? 200 : 503).json({ status: healthy ? 'ok' : 'error', ...result });
   });
 
   // Todas as demais rotas do Spotify requerem autenticação

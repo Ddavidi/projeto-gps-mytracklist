@@ -55,6 +55,7 @@ function saveRecentSearch(term) {
 function SearchBar({ onSearch, onSelect, autoFocus = false, placeholder = "Pesquise por músicas, álbuns ou artistas..." }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState({ tracks: [], albums: [], artists: [] });
+  const [spotifyDown, setSpotifyDown] = useState(false);
   const [recentSearches, setRecentSearches] = useState(loadRecentSearches);
   const [showRecent, setShowRecent] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -91,8 +92,12 @@ function SearchBar({ onSearch, onSelect, autoFocus = false, placeholder = "Pesqu
     searchTimeoutRef.current = setTimeout(async () => {
       try {
         const q = query.trim();
+        let spotifyFailed = false;
         const [spotifyRes, usersRes] = await Promise.all([
-          searchMulti(q).catch(() => ({ tracks: [], albums: [], artists: [] })),
+          searchMulti(q).catch(() => {
+            spotifyFailed = true;
+            return { tracks: [], albums: [], artists: [] };
+          }),
           api.get(`/users/search?q=${encodeURIComponent(q)}`).catch(() => ({ data: [] }))
         ]);
         
@@ -102,6 +107,7 @@ function SearchBar({ onSearch, onSelect, autoFocus = false, placeholder = "Pesqu
           artists: spotifyRes.artists || [],
           users: usersRes.data || []
         });
+        setSpotifyDown(spotifyFailed);
       } catch (err) {
         console.error('Erro na busca ao vivo:', err);
       } finally {
@@ -315,7 +321,9 @@ function SearchBar({ onSearch, onSelect, autoFocus = false, placeholder = "Pesqu
               </Box>
             ) : !hasResults ? (
               <Typography color="text.secondary" align="center" sx={{ py: 3 }}>
-                Nenhum resultado encontrado para "{query}".
+                {spotifyDown
+                  ? 'A busca de músicas está fora do ar agora (o Spotify não respondeu). Tente de novo em alguns minutos.'
+                  : `Nenhum resultado encontrado para "${query}".`}
               </Typography>
             ) : (
               <Grid container spacing={2}>

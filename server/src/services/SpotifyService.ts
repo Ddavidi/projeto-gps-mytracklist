@@ -505,8 +505,8 @@ export class SpotifyService {
 
     if (!response.ok) {
       const errorBody = await response.text();
-      console.error('Falha ao obter o token do Spotify:', errorBody);
-      throw new Error('Falha ao obter o token do Spotify.');
+      console.error('Falha ao obter o token do Spotify:', response.status, errorBody);
+      throw new Error(`Falha ao obter o token do Spotify (HTTP ${response.status}): ${errorBody.slice(0, 200)}`);
     }
 
     const data = await response.json();
@@ -534,6 +534,41 @@ export class SpotifyService {
   // Cole este método dentro da classe SpotifyService,
 // por exemplo, a seguir ao método getAccessToken()
 
+  /**
+   * Diagnóstico da integração (sem expor chaves): o token do app sai? A busca e o catálogo respondem?
+   * Mostra o status e a mensagem que o Spotify devolver, para entender falhas como conta sem Premium,
+   * app bloqueado ou credenciais erradas.
+   */
+  public async diagnose() {
+    const result: Record<string, any> = {
+      credentialsConfigured: Boolean(this.clientId && this.clientSecret),
+      checkedAt: new Date().toISOString(),
+    };
+    let accessToken: string;
+    try {
+      this.token = null; // força um token novo, para testar as credenciais agora
+      accessToken = await this.getAccessToken();
+      result.token = 'ok';
+    } catch (err: any) {
+      result.token = 'falhou';
+      result.tokenError = String(err?.message || err).slice(0, 300);
+      return result;
+    }
+    const probe = async (path: string) => {
+      try {
+        const r = await fetch(`https://api.spotify.com/v1/${path}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+        const out: Record<string, any> = { status: r.status, ok: r.ok };
+        if (!r.ok) out.error = (await r.text()).slice(0, 300);
+        return out;
+      } catch (err: any) {
+        return { status: 0, ok: false, error: String(err?.message || err).slice(0, 200) };
+      }
+    };
+    result.search = await probe('search?q=sempiternal&type=album&limit=1&market=BR');
+    result.catalog = await probe('artists/0C0XlULifJtAgn6ZNCW2eu'); // The Killers
+    return result;
+  }
+
   public async searchMulti(query: string, limit: number = 10) {
     const cleanQuery = String(query || '').trim();
     if (!cleanQuery) return { tracks: [], albums: [], artists: [] };
@@ -552,8 +587,12 @@ export class SpotifyService {
         headers: { 'Authorization': `Bearer ${accessToken}` }
       });
       if (!response.ok) {
-        console.error('Falha na busca Spotify:', await response.text());
-        return null;
+        const body = await response.text();
+        console.error('Falha na busca Spotify:', response.status, body);
+        // Erro do Spotify não pode virar "nenhum resultado": quem chama precisa saber que falhou.
+        throw Object.assign(new Error(`Spotify recusou a busca (HTTP ${response.status}): ${body.slice(0, 200)}`), {
+          spotifyStatus: response.status,
+        });
       }
       return response.json();
     };
